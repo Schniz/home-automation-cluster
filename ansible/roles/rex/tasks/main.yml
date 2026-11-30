@@ -1,0 +1,43 @@
+---
+- name: Set up the Rex repository
+  become: true
+  block:
+    - name: Create apt keyring directory
+      file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: "0755"
+
+    - name: Download Rex archive keyring
+      get_url:
+        url: https://pkgs.superlogical.com/rex/keys/rex-archive-keyring.gpg
+        dest: "{{ rex_keyring_path }}"
+        mode: "0644"
+
+    - name: Add Rex repository
+      copy:
+        dest: /etc/apt/sources.list.d/rex.sources
+        mode: "0644"
+        content: |
+          Types: deb
+          URIs: {{ rex_repo_url }}
+          Suites: snapshot
+          Components: main
+          Signed-By: {{ rex_keyring_path }}
+
+    - name: Prefer the Rex repository over other sources
+      copy:
+        dest: /etc/apt/preferences.d/rex
+        mode: "0644"
+        content: |
+          Package: {{ rex_package }}
+          Pin: origin pkgs.superlogical.com
+          Pin-Priority: 1001
+
+    - name: Install rex
+      apt:
+        name: "{{ rex_package }}"
+        state: latest
+        allow_downgrade: true
+        update_cache: true
+        cache_valid_time: 3600
