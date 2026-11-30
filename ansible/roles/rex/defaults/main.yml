@@ -1,0 +1,4 @@
+---
+rex_repo_url: https://pkgs.superlogical.com/rex/apt
+rex_keyring_path: /etc/apt/keyrings/rex-archive-keyring.gpg
+rex_package: rex

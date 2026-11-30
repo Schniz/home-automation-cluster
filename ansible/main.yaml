@@ -276,6 +276,7 @@
     - role: monolithprojects.github_actions_runner
       become: true
       when: lookup('env', 'PERSONAL_ACCESS_TOKEN') != ""
+    - role: rex
 
   handlers:
     - name: reload docker
