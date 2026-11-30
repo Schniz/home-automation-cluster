@@ -242,6 +242,49 @@
             update_cache: true
             cache_valid_time: 3600
 
+    - name: Install Rex
+      become: true
+      block:
+        - name: Create apt keyring directory
+          file:
+            path: /etc/apt/keyrings
+            state: directory
+            mode: "0755"
+
+        - name: Download Rex archive keyring
+          get_url:
+            url: https://pkgs.superlogical.com/rex/keys/rex-archive-keyring.gpg
+            dest: /etc/apt/keyrings/rex-archive-keyring.gpg
+            mode: "0644"
+
+        - name: Add Rex repository
+          copy:
+            dest: /etc/apt/sources.list.d/rex.sources
+            mode: "0644"
+            content: |
+              Types: deb
+              URIs: https://pkgs.superlogical.com/rex/apt
+              Suites: snapshot
+              Components: main
+              Signed-By: /etc/apt/keyrings/rex-archive-keyring.gpg
+
+        - name: Prefer the Rex repository over other sources
+          copy:
+            dest: /etc/apt/preferences.d/rex
+            mode: "0644"
+            content: |
+              Package: rex
+              Pin: origin pkgs.superlogical.com
+              Pin-Priority: 1001
+
+        - name: Install rex
+          apt:
+            name: rex
+            state: latest
+            allow_downgrade: true
+            update_cache: true
+            cache_valid_time: 3600
+
     - name: Set up Incus
       become: true
       block:
