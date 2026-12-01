@@ -776,6 +776,7 @@ services:
     volumes:
       - /media/SchlezExt/configs/pinchflat:/config
       - /media/SchlezExt/library/youtube:/downloads
+      - /media/SchlezExt/library/podcasts:/downloads/podcasts
     labels:
       caddy_0: '*.home.hagever.com'
       caddy_0.tls.dns: vercel {env.VERCEL_API_TOKEN}
