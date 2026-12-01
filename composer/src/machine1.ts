@@ -685,6 +685,7 @@ export default function machine1(): ComposeSpecification {
         volumes: [
           `${helpers.config}:/config`,
           `${LIBRARY_ROOT}/youtube:/downloads`,
+          `${library.podcasts}:/downloads/podcasts`,
         ],
         labels: {
           ...caddy.usingUpstreams("pinchflat", 8945),
