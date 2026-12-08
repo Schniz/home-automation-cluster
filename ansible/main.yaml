@@ -307,6 +307,26 @@
             group: "{{runner_user}}"
             mode: "0755"
 
+        - name: Create the state directory of "{{runner_user}}"
+          file:
+            path: "/home/{{runner_user}}/.local/state"
+            state: directory
+            owner: "{{runner_user}}"
+            group: "{{runner_user}}"
+            mode: "0755"
+
+        # The unit leaves out --state-dir on purpose, so that rex server status
+        # and rex server stop find the server. A symlink moves the state without
+        # changing the path those commands look at.
+        - name: Store the Rex state in "{{rex_state_dir}}"
+          file:
+            src: "{{ rex_state_dir }}"
+            dest: "/home/{{runner_user}}/.local/state/rex"
+            state: link
+            force: true
+            owner: "{{runner_user}}"
+            group: "{{runner_user}}"
+
         - name: Find the user ID of "{{runner_user}}"
           command: id -u {{ runner_user }}
           register: rex_user_id
@@ -316,7 +336,7 @@
           command: loginctl enable-linger {{ runner_user }}
           changed_when: false
 
-        - name: Install the Rex server at boot with its own Tailscale node
+        - name: Install the Rex server at boot
           become_user: "{{runner_user}}"
           environment:
             XDG_RUNTIME_DIR: "/run/user/{{ rex_user_id.stdout }}"
@@ -326,13 +346,29 @@
               - rex
               - server
               - install
-              - --
-              - --state-dir
-              - "{{ rex_state_dir }}"
-              - --tailscale
           changed_when: false
 
-        - name: Start the Rex server at boot
+        - name: Create the directory for the Rex server drop-in
+          become_user: "{{runner_user}}"
+          file:
+            path: "/home/{{runner_user}}/.config/systemd/user/rex.service.d"
+            state: directory
+            owner: "{{runner_user}}"
+            group: "{{runner_user}}"
+            mode: "0755"
+
+        - name: Serve the Rex server over its own Tailscale node
+          become_user: "{{runner_user}}"
+          copy:
+            dest: "/home/{{runner_user}}/.config/systemd/user/rex.service.d/tailscale.conf"
+            mode: "0644"
+            content: |
+              [Service]
+              ExecStart=
+              ExecStart=/usr/bin/rex server run --tailscale
+          register: rex_tailscale_dropin
+
+        - name: Apply the Rex server command line
           become_user: "{{runner_user}}"
           environment:
             XDG_RUNTIME_DIR: "/run/user/{{ rex_user_id.stdout }}"
@@ -340,8 +376,9 @@
           systemd:
             scope: user
             name: rex.service
+            daemon_reload: true
             enabled: true
-            state: started
+            state: "{{ 'restarted' if rex_tailscale_dropin is changed else 'started' }}"
 
     - name: Apply machine1 OpenTofu workspace
       become: true
