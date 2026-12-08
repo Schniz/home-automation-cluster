@@ -350,7 +350,6 @@
           changed_when: false
 
         - name: Create the directory for the Rex server drop-in
-          become_user: "{{runner_user}}"
           file:
             path: "/home/{{runner_user}}/.config/systemd/user/rex.service.d"
             state: directory
