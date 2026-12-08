@@ -23,6 +23,11 @@ const machines = {
   main: "192.168.31.38",
 };
 
+/** The OpenCode background service runs on the host, not in Docker. See ansible/main.yaml */
+const opencodeServer = {
+  port: 49374,
+};
+
 type ServiceHelpers = {
   config: string;
 };
@@ -134,6 +139,9 @@ export default function machine1(): ComposeSpecification {
           ...caddy.subdomainDefinition("dns", {
             reverse_proxy: `http://${machines.main}:8881`,
             redir: "/ /admin",
+          }),
+          ...caddy.subdomainDefinition("opencode", {
+            reverse_proxy: `http://${machines.main}:${opencodeServer.port}`,
           }),
         },
       })),
@@ -523,29 +531,6 @@ export default function machine1(): ComposeSpecification {
           ...caddy.usingUpstreams("agent2", 8642),
         },
         command: ["gateway", "run"],
-      })),
-
-      opencode: service("opencode-web", (helpers) => ({
-        image: "ghcr.io/schniz/opencode-web-bun:main",
-        container_name: "opencode-web",
-        networks: ["caddy"],
-        environment: [
-          "PUID=1000",
-          "PGID=1000",
-          "TZ=Asia/Jerusalem",
-          "PORT=3000",
-          "OPENCODE_WEB_REPOS_PATH=/repos",
-          "OPENCODE_WEB_GH_SETUP_GIT=1",
-        ],
-        volumes: [
-          `${helpers.config}/auth.json:/root/.local/share/opencode/auth.json`,
-          `${helpers.config}/gh:/root/.config/gh`,
-          `${LIBRARY_ROOT}/opencode/repos:/repos`,
-          `${LIBRARY_ROOT}/opencode/share:/root/.local/share/opencode/project`,
-        ],
-        labels: {
-          ...caddy.usingUpstreams("opencode", 3000),
-        },
       })),
 
       dispatcharr: service("dispatcharr", (helpers) => ({
