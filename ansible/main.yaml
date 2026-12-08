@@ -8,6 +8,7 @@
     gpg_private_key: "{{ lookup('env', 'PGP_PRIVATE_KEY') }}"
     runner_user: schniz
     runner_labels: [home, linux]
+    rex_state_dir: /media/SchlezExt/configs/rex-server
     github_account: Schniz
     github_repo: home-automation-cluster
     dust_version: "1.2.6"
@@ -294,6 +295,53 @@
           register: rex_maintainer
           changed_when: false
           failed_when: "'Superlogical' not in rex_maintainer.stdout"
+
+    - name: Set up the Rex server
+      become: true
+      block:
+        - name: Create the Rex state directory
+          file:
+            path: "{{ rex_state_dir }}"
+            state: directory
+            owner: "{{runner_user}}"
+            group: "{{runner_user}}"
+            mode: "0755"
+
+        - name: Find the user ID of "{{runner_user}}"
+          command: id -u {{ runner_user }}
+          register: rex_user_id
+          changed_when: false
+
+        - name: Keep the Rex server running while "{{runner_user}}" is logged out
+          command: loginctl enable-linger {{ runner_user }}
+          changed_when: false
+
+        - name: Install the Rex server at boot with its own Tailscale node
+          become_user: "{{runner_user}}"
+          environment:
+            XDG_RUNTIME_DIR: "/run/user/{{ rex_user_id.stdout }}"
+            DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ rex_user_id.stdout }}/bus"
+          command:
+            argv:
+              - rex
+              - server
+              - install
+              - --
+              - --state-dir
+              - "{{ rex_state_dir }}"
+              - --tailscale
+          changed_when: false
+
+        - name: Start the Rex server at boot
+          become_user: "{{runner_user}}"
+          environment:
+            XDG_RUNTIME_DIR: "/run/user/{{ rex_user_id.stdout }}"
+            DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ rex_user_id.stdout }}/bus"
+          systemd:
+            scope: user
+            name: rex.service
+            enabled: true
+            state: started
 
     - name: Apply machine1 OpenTofu workspace
       become: true
