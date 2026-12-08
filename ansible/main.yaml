@@ -283,7 +283,17 @@
             state: latest
             allow_downgrade: true
             update_cache: true
-            cache_valid_time: 3600
+
+        - name: Verify rex is the package from the Superlogical repository
+          command:
+            argv:
+              - dpkg-query
+              - -W
+              - -f=${Maintainer}
+              - rex
+          register: rex_maintainer
+          changed_when: false
+          failed_when: "'Superlogical' not in rex_maintainer.stdout"
 
     - name: Apply machine1 OpenTofu workspace
       become: true
