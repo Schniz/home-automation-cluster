@@ -69,6 +69,7 @@
       apt:
         name:
           - ca-certificates
+          - curl
           - gnupg
           - git
           - git-secret
@@ -329,7 +330,7 @@
 
         - name: Find the user ID of "{{runner_user}}"
           command: id -u {{ runner_user }}
-          register: rex_user_id
+          register: runner_user_id
           changed_when: false
 
         - name: Keep the Rex server running while "{{runner_user}}" is logged out
@@ -339,8 +340,8 @@
         - name: Install the Rex server at boot
           become_user: "{{runner_user}}"
           environment:
-            XDG_RUNTIME_DIR: "/run/user/{{ rex_user_id.stdout }}"
-            DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ rex_user_id.stdout }}/bus"
+            XDG_RUNTIME_DIR: "/run/user/{{ runner_user_id.stdout }}"
+            DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ runner_user_id.stdout }}/bus"
           command:
             argv:
               - rex
@@ -371,14 +372,103 @@
         - name: Apply the Rex server command line
           become_user: "{{runner_user}}"
           environment:
-            XDG_RUNTIME_DIR: "/run/user/{{ rex_user_id.stdout }}"
-            DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ rex_user_id.stdout }}/bus"
+            XDG_RUNTIME_DIR: "/run/user/{{ runner_user_id.stdout }}"
+            DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ runner_user_id.stdout }}/bus"
           systemd:
             scope: user
             name: rex.service
             daemon_reload: true
             enabled: true
             state: "{{ 'restarted' if rex_tailscale_dropin is changed else 'started' }}"
+
+    - name: Install OpenCode
+      vars:
+        opencode_home: "/home/{{ runner_user }}"
+        opencode_bin: "/home/{{ runner_user }}/.opencode/bin/opencode"
+        opencode_unit_dir: "/home/{{ runner_user }}/.config/systemd/user"
+        opencode_port: "49374"
+      block:
+        - name: Read the latest OpenCode release
+          uri:
+            url: https://opencode.ai/update/api/latest/cli/npm
+            return_content: true
+          register: opencode_release
+          changed_when: false
+
+        - name: Read the installed OpenCode version
+          command: "{{ opencode_bin }} --version"
+          register: opencode_installed
+          changed_when: false
+          failed_when: false
+
+        - name: Install the OpenCode CLI
+          shell: |
+            set -euo pipefail
+            curl -fsSL https://opencode.ai/v2/install | bash -s -- --no-modify-path
+          args:
+            executable: /bin/bash
+          when: opencode_installed.stdout | trim | regex_replace('^v', '') != opencode_release.json.version
+          register: opencode_cli
+
+        # Keep the port in sync with composer/src/machine1.ts
+        - name: Configure the OpenCode service
+          command: "{{ opencode_bin }} service set {{ item.key }} {{ item.value }}"
+          loop:
+            - key: hostname
+              value: "0.0.0.0"
+            - key: port
+              value: "{{ opencode_port }}"
+          changed_when: false
+
+        - name: Create the directory for the OpenCode service unit
+          become_user: "{{runner_user}}"
+          file:
+            path: "{{ opencode_unit_dir }}"
+            state: directory
+            mode: "0755"
+
+        - name: Install the OpenCode service unit
+          become_user: "{{runner_user}}"
+          copy:
+            dest: "{{ opencode_unit_dir }}/opencode.service"
+            mode: "0644"
+            content: |
+              [Unit]
+              Description=OpenCode background service
+              Documentation=https://opencode.ai/docs/cli/#background-service
+
+              [Service]
+              Type=simple
+              WorkingDirectory={{ opencode_home }}
+              Environment=PATH={{ opencode_home }}/.opencode/bin:/usr/local/bin:/usr/bin:/bin
+              ExecStart={{ opencode_bin }} serve --service --hostname 0.0.0.0 --port {{ opencode_port }}
+              Restart=on-failure
+              RestartSec=10
+              TimeoutStopSec=30
+              LimitNOFILE=1048576
+
+              [Install]
+              WantedBy=default.target
+          register: opencode_unit
+
+        - name: Enable and start the OpenCode service
+          become_user: "{{runner_user}}"
+          environment:
+            XDG_RUNTIME_DIR: "/run/user/{{ runner_user_id.stdout }}"
+            DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ runner_user_id.stdout }}/bus"
+          systemd:
+            scope: user
+            name: opencode.service
+            daemon_reload: "{{ opencode_unit.changed }}"
+            enabled: true
+            state: "{{ 'restarted' if (opencode_unit.changed or opencode_cli.changed) else 'started' }}"
+
+    - name: Add OpenCode to the PATH of {{runner_user}}
+      become: true
+      lineinfile:
+        path: "/home/{{runner_user}}/.bashrc"
+        line: 'export PATH="$HOME/.opencode/bin:$PATH"'
+        create: true
 
     - name: Apply machine1 OpenTofu workspace
       become: true
