@@ -514,6 +514,90 @@
         line: "export EDITOR=vim"
         create: true
 
+    # Second self-hosted runner on this machine, for the private repo Schniz/orbit.
+    # A repo-scoped runner cannot be shared between repos, so this is a second
+    # instance of the same role: own user, own directory, own systemd service
+    # (actions.runner.Schniz-orbit.home-orbit.service).
+    #
+    # Workflows use it with: runs-on: [self-hosted, linux, orbit]
+    #
+    # PAT needed to register it (same PERSONAL_ACCESS_TOKEN as the first runner):
+    #   - classic PAT: scope `repo`
+    #   - fine-grained PAT: repository permission "Administration: read and write"
+    #     on Schniz/orbit (and keep the access that the first runner needs)
+    # It is the secret GH_PERSONAL_ACCESS_TOKEN in the `home` environment:
+    #   https://github.com/Schniz/home-automation-cluster/settings/environments
+    #
+    # This block runs last, and a failure in it is NOT fatal: the rescue only
+    # prints a message, so the rest of the deployment still runs. If the PAT
+    # has no access to Schniz/orbit, fix the PAT and run the playbook again.
+    #
+    # Check after deploy:
+    #   gh api repos/Schniz/orbit/actions/runners --jq '.runners[]|{name,status,labels:[.labels[].name]}'
+    #
+    # TODO: the "docker" group is root-equivalent on this host (owner accepted
+    # this for now). To remove it: rootless Docker for orbit-runner, or run the
+    # runner inside an Incus VM.
+    - name: Set up the Orbit CI runner
+      when: lookup('env', 'PERSONAL_ACCESS_TOKEN') != ""
+      block:
+        - name: Install tools that Orbit CI needs
+          # git, curl and docker-buildx-plugin are installed above.
+          # Node and Bun are not needed: actions/setup-node downloads Node.
+          become: true
+          apt:
+            name:
+              - jq
+              - unzip
+              - libatomic1
+            state: present
+            update_cache: true
+            cache_valid_time: 3600
+
+        # No sudo, no password, and no libvirt or incus-admin group, so this user
+        # cannot use the Incus or libvirt sockets. It cannot read the home of
+        # "{{runner_user}}" if that home is not world-readable (Ubuntu default: 0750).
+        - name: Create the "orbit-runner" user
+          become: true
+          user:
+            name: orbit-runner
+            comment: GitHub Actions runner for Schniz/orbit
+            shell: /bin/bash
+            create_home: true
+            password_lock: true
+            groups:
+              - docker
+            append: true
+
+        # A fact from the first runner can override the variables below.
+        - name: Reset state that the first runner left behind
+          set_fact:
+            reinstall_runner: false
+
+        - name: Install the Orbit runner "home-orbit"
+          include_role:
+            name: monolithprojects.github_actions_runner
+          vars:
+            runner_user: orbit-runner
+            runner_name: home-orbit
+            runner_dir: /opt/actions-runner-orbit
+            runner_labels: [orbit, linux]
+            github_account: Schniz
+            github_repo: orbit
+            all_runners_in_same_repo: false
+            reinstall_runner: false
+            runner_state: started
+      rescue:
+        - name: Orbit runner failed, the rest of the deployment goes on
+          debug:
+            msg: >-
+              WARNING: the Orbit runner "home-orbit" was not set up.
+              Failed task: {{ ansible_failed_task.name | default('unknown') }}.
+              Reason: {{ ansible_failed_result.msg | default('unknown') }}.
+              Most likely the PAT (secret GH_PERSONAL_ACCESS_TOKEN in the
+              "home" environment) cannot administer Schniz/orbit.
+              The first runner and all other tasks are not affected.
+
   roles:
     - role: monolithprojects.github_actions_runner
       become: true
