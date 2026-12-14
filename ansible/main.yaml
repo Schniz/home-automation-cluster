@@ -575,8 +575,14 @@
             reinstall_runner: false
 
         - name: Install the Orbit runner "home-orbit"
+          # Same as the first runner (`become: true` on the role): the role
+          # needs root to create the directory and install the service. It
+          # drops to runner_user itself for config.sh. include_role does not
+          # take `become` directly, so `apply` passes it to the role tasks.
           include_role:
             name: monolithprojects.github_actions_runner
+            apply:
+              become: true
           vars:
             runner_user: orbit-runner
             runner_name: home-orbit
@@ -594,9 +600,13 @@
               WARNING: the Orbit runner "home-orbit" was not set up.
               Failed task: {{ ansible_failed_task.name | default('unknown') }}.
               Reason: {{ ansible_failed_result.msg | default('unknown') }}.
-              Most likely the PAT (secret GH_PERSONAL_ACCESS_TOKEN in the
-              "home" environment) cannot administer Schniz/orbit.
+              {{ pat_hint if (ansible_failed_result.status | default(0)) in [401, 403, 404] else '' }}
               The first runner and all other tasks are not affected.
+          vars:
+            pat_hint: >-
+              The GitHub API refused the request. Check that the PAT (secret
+              GH_PERSONAL_ACCESS_TOKEN in the "home" environment) can
+              administer Schniz/orbit.
 
   roles:
     - role: monolithprojects.github_actions_runner
