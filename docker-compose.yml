@@ -762,4 +762,42 @@ services:
       caddy_29: http://pinchflat
       caddy_29.redir: https://pinchflat.home.hagever.com{uri}
       caddy_0.29_handle.reverse_proxy: '{{upstreams 8945}}'
+  orbit:
+    restart: unless-stopped
+    image: ghcr.io/schniz/orbit:edge
+    container_name: orbit
+    networks:
+      - caddy
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=Asia/Jerusalem
+      - ORBIT_WEB_ORIGIN=https://orbit.home.hagever.com
+      - ORBIT_RP_ID=orbit.home.hagever.com
+    volumes:
+      - /media/SchlezExt/configs/orbit:/config
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - curl -f http://localhost:4000/health || exit 1
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: '1'
+    labels:
+      caddy_0: '*.home.hagever.com'
+      caddy_0.tls.dns: vercel {env.VERCEL_API_TOKEN}
+      caddy_0.30_@orbit: host orbit.home.hagever.com
+      caddy_0.30_handle: '@orbit'
+      caddy_30: http://orbit
+      caddy_30.redir: https://orbit.home.hagever.com{uri}
+      caddy_0.30_handle.0_@p0: path /sync* /mcp*
+      caddy_0.30_handle.0_handle: '@p0'
+      caddy_0.30_handle.0_handle.reverse_proxy: '{{upstreams 4000}}'
+      caddy_0.30_handle.1_reverse_proxy: '{{upstreams 3000}}'
 
