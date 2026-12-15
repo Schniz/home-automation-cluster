@@ -676,6 +676,48 @@ export default function machine1(): ComposeSpecification {
           ...caddy.usingUpstreams("pinchflat", 8945),
         },
       })),
+
+      // Registered last so adding an app does not renumber the caddy labels
+      // of every service above it.
+      orbit: service("orbit", (helpers) => ({
+        // Private package: the ghcr login in ansible needs a PAT with read:packages.
+        // `edge` follows main, watchtower pulls it like the other :latest images.
+        image: "ghcr.io/schniz/orbit:edge",
+        container_name: "orbit",
+        networks: ["caddy"],
+        environment: [
+          "PUID=1000",
+          "PGID=1000",
+          "TZ=Asia/Jerusalem",
+          "ORBIT_WEB_ORIGIN=https://orbit.home.hagever.com",
+          "ORBIT_RP_ID=orbit.home.hagever.com",
+        ],
+        // All state: orbit.automerge, auth.sqlite, secrets. The image fixes the owner.
+        volumes: [`${helpers.config}:/config`],
+        healthcheck: {
+          test: ["CMD-SHELL", "curl -f http://localhost:4000/health || exit 1"],
+          interval: "30s",
+          timeout: "5s",
+          retries: 3,
+          start_period: "60s",
+        },
+        deploy: {
+          resources: {
+            limits: {
+              memory: "1G",
+              cpus: "1",
+            },
+          },
+        },
+        labels: {
+          // Port 4000 is the sidecar (sync WebSocket, MCP). Port 3000 is the web app.
+          ...caddy.usingPathUpstreams(
+            "orbit",
+            [{ paths: ["/sync*", "/mcp*"], port: 4000 }],
+            3000
+          ),
+        },
+      })),
     },
   };
 }
