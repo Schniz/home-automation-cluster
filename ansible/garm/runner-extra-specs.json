@@ -1,0 +1,14 @@
+{
+  "disable_updates": true,
+  "extra_packages": [
+    "build-essential",
+    "curl",
+    "docker.io",
+    "docker-compose-v2",
+    "git",
+    "jq"
+  ],
+  "pre_install_scripts": {
+    "10-docker-group": "IyEvYmluL2Jhc2gKdXNlcm1vZCAtYUcgZG9ja2VyIHJ1bm5lciB8fCB0cnVlCg=="
+  }
+}

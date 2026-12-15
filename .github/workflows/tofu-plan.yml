@@ -13,7 +13,7 @@ permissions:
 jobs:
   plan:
     if: github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, linux]
+    runs-on: [self-hosted, home]
     environment: home
     strategy:
       matrix:

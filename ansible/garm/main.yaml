@@ -1,0 +1,170 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ansible/ansible-lint/main/src/ansiblelint/schemas/ansible.json#/$defs/playbook
+---
+# Installs GARM (GitHub Actions Runner Manager) with the Incus provider.
+#
+# GARM creates a fresh Incus VM for every queued job, registers an ephemeral
+# runner inside it, and deletes the VM when the job ends. The host runner keeps
+# running the deploy and tofu jobs because those configure the host itself.
+#
+# ansible/main.yaml imports this playbook, so a normal deploy installs it. To
+# apply it by hand on the host:
+#
+#   ansible-playbook ansible/garm/main.yaml --connection=local
+- name: Install GARM with ephemeral Incus VM runners
+  hosts: all
+  become: false
+  vars:
+    garm_version: "v0.2.2"
+    garm_provider_incus_version: "v0.1.6"
+    garm_api_port: 9999
+    garm_arch: "{{ 'arm64' if ansible_architecture == 'aarch64' else 'amd64' }}"
+    garm_artifacts:
+      - file: "garm-linux-{{ garm_arch }}.tgz"
+        version: "{{ garm_version }}"
+        url: "https://github.com/cloudbase/garm/releases/download/{{ garm_version }}/garm-linux-{{ garm_arch }}.tgz"
+        dest: /usr/local/bin
+      - file: "garm-cli-linux-{{ garm_arch }}.tgz"
+        version: "{{ garm_version }}"
+        url: "https://github.com/cloudbase/garm/releases/download/{{ garm_version }}/garm-cli-linux-{{ garm_arch }}.tgz"
+        dest: /usr/local/bin
+      - file: "garm-provider-incus-linux-{{ garm_arch }}.tgz"
+        version: "{{ garm_provider_incus_version }}"
+        url: "https://github.com/cloudbase/garm-provider-incus/releases/download/{{ garm_provider_incus_version }}/garm-provider-incus-linux-{{ garm_arch }}.tgz"
+        dest: /opt/garm/providers.d
+  tasks:
+    - name: Ensure the Incus admin group exists
+      become: true
+      group:
+        name: incus-admin
+        state: present
+
+    - name: Create the GARM system user
+      become: true
+      user:
+        name: garm
+        system: true
+        shell: /usr/bin/false
+        create_home: false
+        groups:
+          - incus-admin
+        append: true
+
+    - name: Create GARM directories
+      become: true
+      file:
+        path: "{{ item.path }}"
+        state: directory
+        owner: garm
+        group: garm
+        mode: "{{ item.mode }}"
+      loop:
+        - { path: /etc/garm, mode: "0750" }
+        - { path: /opt/garm/providers.d, mode: "0755" }
+        - { path: /var/lib/garm, mode: "0750" }
+
+    - name: Download GARM artefacts
+      become: true
+      get_url:
+        url: "{{ item.url }}"
+        dest: "/tmp/{{ item.version }}-{{ item.file }}"
+        mode: "0644"
+      loop: "{{ garm_artifacts }}"
+      loop_control:
+        label: "{{ item.file }}"
+
+    - name: Install GARM, garm-cli and the Incus provider
+      become: true
+      unarchive:
+        src: "/tmp/{{ item.version }}-{{ item.file }}"
+        dest: "{{ item.dest }}"
+        remote_src: true
+        mode: "0755"
+      loop: "{{ garm_artifacts }}"
+      loop_control:
+        label: "{{ item.file }}"
+
+    - name: Create GARM secret files
+      become: true
+      copy:
+        dest: "{{ item }}"
+        content: "{{ lookup('pipe', 'openssl rand -hex 32') }}\n"
+        owner: garm
+        group: garm
+        mode: "0600"
+        force: false
+      loop:
+        - /etc/garm/jwt.secret
+        - /etc/garm/db.secret
+
+    - name: Read GARM secret files
+      become: true
+      slurp:
+        src: "{{ item }}"
+      loop:
+        - /etc/garm/jwt.secret
+        - /etc/garm/db.secret
+      register: garm_secrets
+
+    - name: Configure GARM
+      become: true
+      template:
+        src: config.toml.j2
+        dest: /etc/garm/config.toml
+        owner: garm
+        group: garm
+        mode: "0640"
+      vars:
+        garm_jwt_secret: "{{ garm_secrets.results[0].content | b64decode | trim }}"
+        garm_db_passphrase: "{{ garm_secrets.results[1].content | b64decode | trim }}"
+      notify:
+        - restart garm
+
+    - name: Configure the Incus provider
+      become: true
+      template:
+        src: garm-provider-incus.toml.j2
+        dest: /etc/garm/garm-provider-incus.toml
+        owner: garm
+        group: garm
+        mode: "0640"
+      notify:
+        - restart garm
+
+    - name: Describe the runner VM to the Incus provider
+      become: true
+      copy:
+        src: runner-extra-specs.json
+        dest: /etc/garm/runner-extra-specs.json
+        owner: garm
+        group: garm
+        mode: "0644"
+
+    - name: Install the GARM systemd unit
+      become: true
+      copy:
+        src: garm.service
+        dest: /etc/systemd/system/garm.service
+        owner: root
+        group: root
+        mode: "0644"
+      notify:
+        - restart garm
+
+    - name: Reload systemd units
+      become: true
+      systemd:
+        daemon_reload: true
+
+    - name: Enable and start GARM
+      become: true
+      service:
+        name: garm
+        enabled: true
+        state: started
+
+  handlers:
+    - name: restart garm
+      become: true
+      service:
+        name: garm
+        state: restarted

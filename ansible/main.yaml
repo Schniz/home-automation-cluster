@@ -303,3 +303,5 @@
       service:
         name: systemd-resolved
         state: restarted
+
+- import_playbook: garm/main.yaml

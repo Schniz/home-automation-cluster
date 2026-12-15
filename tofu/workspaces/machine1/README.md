@@ -54,3 +54,9 @@ Show status of all managed VMs:
 ```sh
 tofu output instances
 ```
+
+## Ephemeral runner VMs
+
+`incus_profile.garm_vm` ("garm-vm") sets the CPU and memory limit for the
+throwaway VMs that GARM creates per GitHub Actions job. See
+`ansible/garm/README.md` for the runner setup.

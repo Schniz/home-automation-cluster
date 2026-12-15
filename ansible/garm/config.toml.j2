@@ -1,0 +1,32 @@
+# Managed by ansible/garm/main.yaml. Do not edit by hand.
+[default]
+enable_webhook_management = true
+
+[logging]
+log_format = "text"
+log_level = "info"
+
+[metrics]
+enable = true
+
+[jwt_auth]
+secret = "{{ garm_jwt_secret }}"
+time_to_live = "8760h"
+
+[apiserver]
+bind = "0.0.0.0"
+port = {{ garm_api_port }}
+
+[database]
+backend = "sqlite3"
+passphrase = "{{ garm_db_passphrase }}"
+[database.sqlite3]
+db_file = "/var/lib/garm/garm.db"
+
+[[provider]]
+name = "incus_local"
+provider_type = "external"
+description = "Local Incus (one ephemeral VM per job)"
+[provider.external]
+provider_executable = "/opt/garm/providers.d/garm-provider-incus"
+config_file = "/etc/garm/garm-provider-incus.toml"
