@@ -122,6 +122,13 @@ services:
       caddy_10: http://opencode
       caddy_10.redir: https://opencode.home.hagever.com{uri}
       caddy_0.10_handle.reverse_proxy: http://192.168.31.38:49374
+      caddy_0.11_@garm: host garm.home.hagever.com
+      caddy_0.11_handle: '@garm'
+      caddy_11: http://garm
+      caddy_11.redir: https://garm.home.hagever.com{uri}
+      caddy_0.11_handle.0_handle: /webhooks/*
+      caddy_0.11_handle.0_handle.reverse_proxy: http://192.168.31.38:9999
+      caddy_0.11_handle.1_respond: '404'
   gluetun:
     restart: unless-stopped
     image: qmcgaw/gluetun
@@ -142,26 +149,26 @@ services:
     labels:
       caddy_0: '*.home.hagever.com'
       caddy_0.tls.dns: vercel {env.VERCEL_API_TOKEN}
-      caddy_0.11_@torrent: host torrent.home.hagever.com
-      caddy_0.11_handle: '@torrent'
-      caddy_11: http://torrent
-      caddy_11.redir: https://torrent.home.hagever.com{uri}
-      caddy_0.11_handle.reverse_proxy: '{{upstreams 9091}}'
-      caddy_0.12_@jackett: host jackett.home.hagever.com
-      caddy_0.12_handle: '@jackett'
-      caddy_12: http://jackett
-      caddy_12.redir: https://jackett.home.hagever.com{uri}
-      caddy_0.12_handle.reverse_proxy: '{{upstreams 9117}}'
-      caddy_0.13_@prowlarr: host prowlarr.home.hagever.com
-      caddy_0.13_handle: '@prowlarr'
-      caddy_13: http://prowlarr
-      caddy_13.redir: https://prowlarr.home.hagever.com{uri}
-      caddy_0.13_handle.reverse_proxy: '{{upstreams 9696}}'
-      caddy_0.14_@flaresolverr: host flaresolverr.home.hagever.com
-      caddy_0.14_handle: '@flaresolverr'
-      caddy_14: http://flaresolverr
-      caddy_14.redir: https://flaresolverr.home.hagever.com{uri}
-      caddy_0.14_handle.reverse_proxy: '{{upstreams 8191}}'
+      caddy_0.12_@torrent: host torrent.home.hagever.com
+      caddy_0.12_handle: '@torrent'
+      caddy_12: http://torrent
+      caddy_12.redir: https://torrent.home.hagever.com{uri}
+      caddy_0.12_handle.reverse_proxy: '{{upstreams 9091}}'
+      caddy_0.13_@jackett: host jackett.home.hagever.com
+      caddy_0.13_handle: '@jackett'
+      caddy_13: http://jackett
+      caddy_13.redir: https://jackett.home.hagever.com{uri}
+      caddy_0.13_handle.reverse_proxy: '{{upstreams 9117}}'
+      caddy_0.14_@prowlarr: host prowlarr.home.hagever.com
+      caddy_0.14_handle: '@prowlarr'
+      caddy_14: http://prowlarr
+      caddy_14.redir: https://prowlarr.home.hagever.com{uri}
+      caddy_0.14_handle.reverse_proxy: '{{upstreams 9696}}'
+      caddy_0.15_@flaresolverr: host flaresolverr.home.hagever.com
+      caddy_0.15_handle: '@flaresolverr'
+      caddy_15: http://flaresolverr
+      caddy_15.redir: https://flaresolverr.home.hagever.com{uri}
+      caddy_0.15_handle.reverse_proxy: '{{upstreams 8191}}'
   transmission:
     restart: unless-stopped
     container_name: transmission
@@ -221,11 +228,11 @@ services:
     labels:
       caddy_0: '*.home.hagever.com'
       caddy_0.tls.dns: vercel {env.VERCEL_API_TOKEN}
-      caddy_0.15_@browser: host browser.home.hagever.com
-      caddy_0.15_handle: '@browser'
-      caddy_15: http://browser
-      caddy_15.redir: https://browser.home.hagever.com{uri}
-      caddy_0.15_handle.reverse_proxy: '{{upstreams 3000}}'
+      caddy_0.16_@browser: host browser.home.hagever.com
+      caddy_0.16_handle: '@browser'
+      caddy_16: http://browser
+      caddy_16.redir: https://browser.home.hagever.com{uri}
+      caddy_0.16_handle.reverse_proxy: '{{upstreams 3000}}'
     env_file: ./browserless/environment
     environment:
       - CONCURRENT=1
@@ -248,11 +255,11 @@ services:
     labels:
       caddy_0: '*.home.hagever.com'
       caddy_0.tls.dns: vercel {env.VERCEL_API_TOKEN}
-      caddy_0.16_@sonarr: host sonarr.home.hagever.com
-      caddy_0.16_handle: '@sonarr'
-      caddy_16: http://sonarr
-      caddy_16.redir: https://sonarr.home.hagever.com{uri}
-      caddy_0.16_handle.reverse_proxy: '{{upstreams 8989}}'
+      caddy_0.17_@sonarr: host sonarr.home.hagever.com
+      caddy_0.17_handle: '@sonarr'
+      caddy_17: http://sonarr
+      caddy_17.redir: https://sonarr.home.hagever.com{uri}
+      caddy_0.17_handle.reverse_proxy: '{{upstreams 8989}}'
     environment:
       - PUID=1000
       - PGID=1000
@@ -271,11 +278,11 @@ services:
     labels:
       caddy_0: '*.home.hagever.com'
       caddy_0.tls.dns: vercel {env.VERCEL_API_TOKEN}
-      caddy_0.17_@radarr: host radarr.home.hagever.com
-      caddy_0.17_handle: '@radarr'
-      caddy_17: http://radarr
-      caddy_17.redir: https://radarr.home.hagever.com{uri}
-      caddy_0.17_handle.reverse_proxy: '{{upstreams 7878}}'
+      caddy_0.18_@radarr: host radarr.home.hagever.com
+      caddy_0.18_handle: '@radarr'
+      caddy_18: http://radarr
+      caddy_18.redir: https://radarr.home.hagever.com{uri}
+      caddy_0.18_handle.reverse_proxy: '{{upstreams 7878}}'
     environment:
       - PUID=1000
       - PGID=1000
@@ -294,11 +301,11 @@ services:
     labels:
       caddy_0: '*.home.hagever.com'
       caddy_0.tls.dns: vercel {env.VERCEL_API_TOKEN}
-      caddy_0.18_@lidarr: host lidarr.home.hagever.com
-      caddy_0.18_handle: '@lidarr'
-      caddy_18: http://lidarr
-      caddy_18.redir: https://lidarr.home.hagever.com{uri}
-      caddy_0.18_handle.reverse_proxy: '{{upstreams 8686}}'
+      caddy_0.19_@lidarr: host lidarr.home.hagever.com
+      caddy_0.19_handle: '@lidarr'
+      caddy_19: http://lidarr
+      caddy_19.redir: https://lidarr.home.hagever.com{uri}
+      caddy_0.19_handle.reverse_proxy: '{{upstreams 8686}}'
     environment:
       - PUID=1000
       - PGID=1000
@@ -317,11 +324,11 @@ services:
     labels:
       caddy_0: '*.home.hagever.com'
       caddy_0.tls.dns: vercel {env.VERCEL_API_TOKEN}
-      caddy_0.19_@bazarr: host bazarr.home.hagever.com
-      caddy_0.19_handle: '@bazarr'
-      caddy_19: http://bazarr
-      caddy_19.redir: https://bazarr.home.hagever.com{uri}
-      caddy_0.19_handle.reverse_proxy: '{{upstreams 6767}}'
+      caddy_0.20_@bazarr: host bazarr.home.hagever.com
+      caddy_0.20_handle: '@bazarr'
+      caddy_20: http://bazarr
+      caddy_20.redir: https://bazarr.home.hagever.com{uri}
+      caddy_0.20_handle.reverse_proxy: '{{upstreams 6767}}'
     environment:
       - PUID=1000
       - PGID=1000
@@ -356,11 +363,11 @@ services:
     labels:
       caddy_0: '*.home.hagever.com'
       caddy_0.tls.dns: vercel {env.VERCEL_API_TOKEN}
-      caddy_0.20_@icalsensor: host ical-sensor.home.hagever.com
-      caddy_0.20_handle: '@icalsensor'
-      caddy_20: http://icalsensor
-      caddy_20.redir: https://ical-sensor.home.hagever.com{uri}
-      caddy_0.20_handle.reverse_proxy: '{{upstreams 8080}}'
+      caddy_0.21_@icalsensor: host ical-sensor.home.hagever.com
+      caddy_0.21_handle: '@icalsensor'
+      caddy_21: http://icalsensor
+      caddy_21.redir: https://ical-sensor.home.hagever.com{uri}
+      caddy_0.21_handle.reverse_proxy: '{{upstreams 8080}}'
   tailscale:
     restart: unless-stopped
     image: tailscale/tailscale
@@ -392,11 +399,11 @@ services:
     labels:
       caddy_0: '*.home.hagever.com'
       caddy_0.tls.dns: vercel {env.VERCEL_API_TOKEN}
-      caddy_0.21_@files: host files.home.hagever.com
-      caddy_0.21_handle: '@files'
-      caddy_21: http://files
-      caddy_21.redir: https://files.home.hagever.com{uri}
-      caddy_0.21_handle.reverse_proxy: '{{upstreams 80}}'
+      caddy_0.22_@files: host files.home.hagever.com
+      caddy_0.22_handle: '@files'
+      caddy_22: http://files
+      caddy_22.redir: https://files.home.hagever.com{uri}
+      caddy_0.22_handle.reverse_proxy: '{{upstreams 80}}'
   mosquitto:
     restart: unless-stopped
     image: eclipse-mosquitto:latest
@@ -517,11 +524,11 @@ services:
     labels:
       caddy_0: '*.home.hagever.com'
       caddy_0.tls.dns: vercel {env.VERCEL_API_TOKEN}
-      caddy_0.22_@audiobooks: host audiobooks.home.hagever.com
-      caddy_0.22_handle: '@audiobooks'
-      caddy_22: http://audiobooks
-      caddy_22.redir: https://audiobooks.home.hagever.com{uri}
-      caddy_0.22_handle.reverse_proxy: '{{upstreams 80}}'
+      caddy_0.23_@audiobooks: host audiobooks.home.hagever.com
+      caddy_0.23_handle: '@audiobooks'
+      caddy_23: http://audiobooks
+      caddy_23.redir: https://audiobooks.home.hagever.com{uri}
+      caddy_0.23_handle.reverse_proxy: '{{upstreams 80}}'
   subgenai:
     restart: unless-stopped
     image: mccloud/subgen:cpu
@@ -573,16 +580,16 @@ services:
     labels:
       caddy_0: '*.home.hagever.com'
       caddy_0.tls.dns: vercel {env.VERCEL_API_TOKEN}
-      caddy_0.23_@agent: host agent.home.hagever.com
-      caddy_0.23_handle: '@agent'
-      caddy_23: http://agent
-      caddy_23.redir: https://agent.home.hagever.com{uri}
-      caddy_0.23_handle.reverse_proxy: '{{upstreams 9119}}'
-      caddy_0.24_@agent2: host agent2.home.hagever.com
-      caddy_0.24_handle: '@agent2'
-      caddy_24: http://agent2
-      caddy_24.redir: https://agent2.home.hagever.com{uri}
-      caddy_0.24_handle.reverse_proxy: '{{upstreams 8642}}'
+      caddy_0.24_@agent: host agent.home.hagever.com
+      caddy_0.24_handle: '@agent'
+      caddy_24: http://agent
+      caddy_24.redir: https://agent.home.hagever.com{uri}
+      caddy_0.24_handle.reverse_proxy: '{{upstreams 9119}}'
+      caddy_0.25_@agent2: host agent2.home.hagever.com
+      caddy_0.25_handle: '@agent2'
+      caddy_25: http://agent2
+      caddy_25.redir: https://agent2.home.hagever.com{uri}
+      caddy_0.25_handle.reverse_proxy: '{{upstreams 8642}}'
     command:
       - gateway
       - run
@@ -602,11 +609,11 @@ services:
     labels:
       caddy_0: '*.home.hagever.com'
       caddy_0.tls.dns: vercel {env.VERCEL_API_TOKEN}
-      caddy_0.25_@dispatcharr: host dispatcharr.home.hagever.com
-      caddy_0.25_handle: '@dispatcharr'
-      caddy_25: http://dispatcharr
-      caddy_25.redir: https://dispatcharr.home.hagever.com{uri}
-      caddy_0.25_handle.reverse_proxy: '{{upstreams 9191}}'
+      caddy_0.26_@dispatcharr: host dispatcharr.home.hagever.com
+      caddy_0.26_handle: '@dispatcharr'
+      caddy_26: http://dispatcharr
+      caddy_26.redir: https://dispatcharr.home.hagever.com{uri}
+      caddy_0.26_handle.reverse_proxy: '{{upstreams 9191}}'
   seerr:
     restart: unless-stopped
     image: seerr/seerr:latest
@@ -631,11 +638,11 @@ services:
     labels:
       caddy_0: '*.home.hagever.com'
       caddy_0.tls.dns: vercel {env.VERCEL_API_TOKEN}
-      caddy_0.26_@seerr: host seerr.home.hagever.com
-      caddy_0.26_handle: '@seerr'
-      caddy_26: http://seerr
-      caddy_26.redir: https://seerr.home.hagever.com{uri}
-      caddy_0.26_handle.reverse_proxy: '{{upstreams 5055}}'
+      caddy_0.27_@seerr: host seerr.home.hagever.com
+      caddy_0.27_handle: '@seerr'
+      caddy_27: http://seerr
+      caddy_27.redir: https://seerr.home.hagever.com{uri}
+      caddy_0.27_handle.reverse_proxy: '{{upstreams 5055}}'
   paltiel:
     restart: unless-stopped
     image: ghcr.io/schniz/paltiel:main
@@ -707,11 +714,11 @@ services:
     labels:
       caddy_0: '*.home.hagever.com'
       caddy_0.tls.dns: vercel {env.VERCEL_API_TOKEN}
-      caddy_0.27_@monitoring: host monitoring.home.hagever.com
-      caddy_0.27_handle: '@monitoring'
-      caddy_27: http://monitoring
-      caddy_27.redir: https://monitoring.home.hagever.com{uri}
-      caddy_0.27_handle.reverse_proxy: '{{upstreams 3000}}'
+      caddy_0.28_@monitoring: host monitoring.home.hagever.com
+      caddy_0.28_handle: '@monitoring'
+      caddy_28: http://monitoring
+      caddy_28.redir: https://monitoring.home.hagever.com{uri}
+      caddy_0.28_handle.reverse_proxy: '{{upstreams 3000}}'
   kid-miniplayer:
     restart: unless-stopped
     image: ghcr.io/schniz/kid-miniplayer-server:main
@@ -737,11 +744,11 @@ services:
     labels:
       caddy_0: '*.home.hagever.com'
       caddy_0.tls.dns: vercel {env.VERCEL_API_TOKEN}
-      caddy_0.28_@kidminiplayer: host kid-miniplayer.home.hagever.com
-      caddy_0.28_handle: '@kidminiplayer'
-      caddy_28: http://kidminiplayer
-      caddy_28.redir: https://kid-miniplayer.home.hagever.com{uri}
-      caddy_0.28_handle.reverse_proxy: '{{upstreams 8090}}'
+      caddy_0.29_@kidminiplayer: host kid-miniplayer.home.hagever.com
+      caddy_0.29_handle: '@kidminiplayer'
+      caddy_29: http://kidminiplayer
+      caddy_29.redir: https://kid-miniplayer.home.hagever.com{uri}
+      caddy_0.29_handle.reverse_proxy: '{{upstreams 8090}}'
   pinchflat:
     restart: unless-stopped
     image: ghcr.io/kieraneglin/pinchflat:latest
@@ -757,11 +764,11 @@ services:
     labels:
       caddy_0: '*.home.hagever.com'
       caddy_0.tls.dns: vercel {env.VERCEL_API_TOKEN}
-      caddy_0.29_@pinchflat: host pinchflat.home.hagever.com
-      caddy_0.29_handle: '@pinchflat'
-      caddy_29: http://pinchflat
-      caddy_29.redir: https://pinchflat.home.hagever.com{uri}
-      caddy_0.29_handle.reverse_proxy: '{{upstreams 8945}}'
+      caddy_0.30_@pinchflat: host pinchflat.home.hagever.com
+      caddy_0.30_handle: '@pinchflat'
+      caddy_30: http://pinchflat
+      caddy_30.redir: https://pinchflat.home.hagever.com{uri}
+      caddy_0.30_handle.reverse_proxy: '{{upstreams 8945}}'
   orbit:
     restart: unless-stopped
     image: ghcr.io/schniz/orbit:edge
@@ -792,12 +799,12 @@ services:
     labels:
       caddy_0: '*.home.hagever.com'
       caddy_0.tls.dns: vercel {env.VERCEL_API_TOKEN}
-      caddy_0.30_@orbit: host orbit.home.hagever.com
-      caddy_0.30_handle: '@orbit'
-      caddy_30: http://orbit
-      caddy_30.redir: https://orbit.home.hagever.com{uri}
-      caddy_0.30_handle.0_@p0: path /sync* /mcp*
-      caddy_0.30_handle.0_handle: '@p0'
-      caddy_0.30_handle.0_handle.reverse_proxy: '{{upstreams 4000}}'
-      caddy_0.30_handle.1_reverse_proxy: '{{upstreams 3000}}'
+      caddy_0.31_@orbit: host orbit.home.hagever.com
+      caddy_0.31_handle: '@orbit'
+      caddy_31: http://orbit
+      caddy_31.redir: https://orbit.home.hagever.com{uri}
+      caddy_0.31_handle.0_@p0: path /sync* /mcp*
+      caddy_0.31_handle.0_handle: '@p0'
+      caddy_0.31_handle.0_handle.reverse_proxy: '{{upstreams 4000}}'
+      caddy_0.31_handle.1_reverse_proxy: '{{upstreams 3000}}'
 

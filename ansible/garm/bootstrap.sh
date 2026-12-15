@@ -11,6 +11,7 @@
 # Required:
 #   GH_PAT               PAT with repo + admin:repo_hook (for webhook management)
 #   GARM_ADMIN_PASSWORD  password for the GARM admin user
+#                        (or GARM_ADMIN_PASSWORD_FILE, a file with the password)
 #   SCOPED_REPOS         comma-separated owner/name list for scoped runners
 #
 # Optional:
@@ -25,7 +26,10 @@
 set -euo pipefail
 
 : "${GH_PAT:?set GH_PAT to a PAT with repo and admin:repo_hook}"
-: "${GARM_ADMIN_PASSWORD:?set GARM_ADMIN_PASSWORD}"
+if [ -n "${GARM_ADMIN_PASSWORD_FILE:-}" ]; then
+  GARM_ADMIN_PASSWORD="$(cat "$GARM_ADMIN_PASSWORD_FILE")"
+fi
+: "${GARM_ADMIN_PASSWORD:?set GARM_ADMIN_PASSWORD or GARM_ADMIN_PASSWORD_FILE}"
 : "${SCOPED_REPOS:?set SCOPED_REPOS to a comma-separated owner/name list}"
 
 scoped_repos="$SCOPED_REPOS"

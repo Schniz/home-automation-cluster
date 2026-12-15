@@ -143,6 +143,13 @@ export default function machine1(): ComposeSpecification {
           ...caddy.subdomainDefinition("opencode", {
             reverse_proxy: `http://${machines.main}:${opencodeServer.port}`,
           }),
+          // GARM receives GitHub webhooks here. Only /webhooks/* is public,
+          // so the GARM admin API stays on the host.
+          ...caddy.subdomainDefinition("garm", {
+            "0_handle": "/webhooks/*",
+            "0_handle.reverse_proxy": `http://${machines.main}:9999`,
+            "1_respond": "404",
+          }),
         },
       })),
 

@@ -17,6 +17,8 @@
     garm_version: "v0.2.2"
     garm_provider_incus_version: "v0.1.6"
     garm_api_port: 9999
+    garm_scoped_repos:
+      - Schniz/orbit
     garm_arch: "{{ 'arm64' if ansible_architecture == 'aarch64' else 'amd64' }}"
     garm_artifacts:
       - file: "garm-linux-{{ garm_arch }}.tgz"
@@ -178,6 +180,50 @@
         name: garm
         enabled: true
         state: started
+
+    - name: Apply pending GARM restarts
+      meta: flush_handlers
+
+    - name: Wait for the GARM API
+      wait_for:
+        host: 127.0.0.1
+        port: "{{ garm_api_port }}"
+        timeout: 60
+
+    - name: Create the GARM admin password
+      become: true
+      copy:
+        dest: /etc/garm/admin.password
+        content: "{{ lookup('pipe', 'openssl rand -hex 24') }}"
+        owner: root
+        group: root
+        mode: "0600"
+        force: false
+
+    # Registers the PAT, the webhook and one pool per scoped repository. It is
+    # safe to run again: each step checks if the object exists. A failure only
+    # prints a hint, so the rest of the deployment still runs.
+    # PAT scopes: classic `repo` + `admin:repo_hook`, or fine-grained
+    # "Administration" and "Webhooks" read and write on each scoped repository.
+    - name: Bootstrap GARM pools for the scoped repositories
+      become: true
+      when: lookup('env', 'PERSONAL_ACCESS_TOKEN') != ""
+      no_log: true
+      command: "{{ playbook_dir }}/garm/bootstrap.sh"
+      register: garm_bootstrap
+      changed_when: "'scoped pool ready' in garm_bootstrap.stdout"
+      failed_when: false
+      environment:
+        GH_PAT: "{{ lookup('env', 'PERSONAL_ACCESS_TOKEN') }}"
+        GARM_ADMIN_PASSWORD_FILE: /etc/garm/admin.password
+        SCOPED_REPOS: "{{ garm_scoped_repos | join(',') }}"
+
+    - name: Report a failed GARM bootstrap
+      debug:
+        msg: >-
+          GARM bootstrap failed (exit {{ garm_bootstrap.rc }}). Check that the
+          PAT has the scopes listed above, then run the playbook again.
+      when: garm_bootstrap is not skipped and garm_bootstrap.rc != 0
 
   handlers:
     - name: restart garm
