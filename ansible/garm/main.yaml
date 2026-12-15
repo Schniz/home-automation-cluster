@@ -83,18 +83,35 @@
       loop_control:
         label: "{{ item.file }}"
 
-    - name: Create GARM secret files
+    # GARM requires the database passphrase to be exactly 32 characters
+    # (AES-256 key). Generate 16 random bytes as hex, which is 32 characters.
+    # Regenerate when a secret file is missing or has the wrong length.
+    - name: Read existing GARM secret files
       become: true
-      copy:
-        dest: "{{ item }}"
-        content: "{{ lookup('pipe', 'openssl rand -hex 32') }}\n"
-        owner: garm
-        group: garm
-        mode: "0600"
-        force: false
+      slurp:
+        src: "{{ item }}"
+      register: garm_existing_secrets
+      failed_when: false
       loop:
         - /etc/garm/jwt.secret
         - /etc/garm/db.secret
+
+    - name: Write GARM secret files
+      become: true
+      copy:
+        dest: "{{ item.item }}"
+        content: "{{ lookup('pipe', 'openssl rand -hex 16') }}\n"
+        owner: garm
+        group: garm
+        mode: "0600"
+      loop: "{{ garm_existing_secrets.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      when: >-
+        item.content is not defined
+        or (item.content | b64decode | trim | length) != 32
+      notify:
+        - restart garm
 
     - name: Read GARM secret files
       become: true
