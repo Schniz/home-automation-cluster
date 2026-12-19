@@ -520,6 +520,22 @@ export default function machine1(): ComposeSpecification {
         ports: ["8081:8081"],
       })),
 
+      // Tailscale node with HTTPS on the tailnet. Host config lives at
+      // /media/SchlezExt/configs/tgproxy/config.toml (see tgproxy/config.toml.example).
+      tgproxy: service("tgproxy", (helpers) => ({
+        image: "ghcr.io/schniz/tgproxy:latest",
+        container_name: "tgproxy",
+        user: "1000:1000",
+        environment: {
+          CONFIG_DIR: "/config",
+          STATE_DIR: "/state",
+        },
+        volumes: [
+          `${helpers.config}/config.toml:/config/config.toml:ro`,
+          `${helpers.config}/state:/state`,
+        ],
+      })),
+
       hermes: service("hermes", (helpers) => ({
         image: "nousresearch/hermes-agent",
         container_name: "hermes",
