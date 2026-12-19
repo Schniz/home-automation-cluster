@@ -1,0 +1,6 @@
+# Copy to /media/SchlezExt/configs/tgproxy/config.toml on the host.
+bot_token = "123456:ABC..."
+
+# Zero secret access control: deny by default and allow tailnet hostnames.
+allowed = false
+hostnames.my-host.allowed = true
