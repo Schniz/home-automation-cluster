@@ -1,0 +1,31 @@
+name: Run machine2 playbook
+
+on:
+  push:
+    branches:
+      - "main"
+    paths:
+      - "ansible/machine2.yaml"
+      - "ansible/galaxy-requirements.yml"
+      - "tofu/workspaces/machine2/**"
+      - ".github/workflows/run-playbook-machine2.yml"
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, machine2]
+    environment: home
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run playbook
+        uses: dawidd6/action-ansible-playbook@v2
+        env:
+          PERSONAL_ACCESS_TOKEN: ${{ secrets.GH_PERSONAL_ACCESS_TOKEN }}
+        with:
+          playbook: ansible/machine2.yaml
+          directory: ./
+          requirements: ansible/galaxy-requirements.yml
+          inventory: |
+            [all]
+            localhost
+          options: --connection=local

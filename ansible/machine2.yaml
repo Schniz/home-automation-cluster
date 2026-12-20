@@ -1,0 +1,113 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ansible/ansible-lint/main/src/ansiblelint/schemas/ansible.json#/$defs/playbook
+---
+# Arch Linux host. Needs `ansible` (with community.general), `sudo` and `git`
+# installed by hand once. After that, pushes to main run this playbook on the
+# machine2 runner.
+- name: Set up machine2
+  hosts: all
+  become: false
+  vars:
+    runner_user: schniz
+    runner_name: machine2
+    # No "home" label: that one selects machine1 in the workflows.
+    runner_labels: [machine2]
+    github_account: Schniz
+    github_repo: home-automation-cluster
+  tasks:
+    - name: Install packages
+      become: true
+      community.general.pacman:
+        name:
+          - git
+          - vim
+          - opentofu
+          - incus
+          # VM support for Incus
+          - qemu-base
+          - edk2-ovmf
+          - virtiofsd
+          # GitHub Actions runner dependencies (the role has no Arch support)
+          - acl
+          - icu
+          - krb5
+          - openssl
+          - zlib
+        state: present
+        update_cache: true
+
+    - name: Allow "{{ runner_user }}" to use Incus
+      become: true
+      user:
+        name: "{{ runner_user }}"
+        groups:
+          - incus-admin
+        append: true
+
+    - name: Give root a subuid/subgid range for unprivileged containers
+      become: true
+      lineinfile:
+        path: "/etc/{{ item }}"
+        line: "root:1000000:1000000000"
+        regexp: "^root:"
+        create: true
+        mode: "0644"
+      loop:
+        - subuid
+        - subgid
+      register: subids
+
+    - name: Enable and start Incus
+      become: true
+      systemd:
+        name: incus.socket
+        enabled: true
+        state: started
+
+    - name: Restart Incus when the subuid/subgid ranges changed
+      become: true
+      systemd:
+        name: incus.service
+        state: restarted
+      when: subids is changed
+
+    - name: Check for an existing Incus storage pool
+      become: true
+      command: incus storage list --format csv
+      register: incus_storage
+      changed_when: false
+
+    - name: Initialize Incus
+      become: true
+      command: incus admin init --minimal
+      when: incus_storage.stdout | trim == ""
+
+    - name: Create machine2 state directory
+      become: true
+      file:
+        path: /var/lib/tofu/machine2
+        state: directory
+        owner: "{{ runner_user }}"
+        group: "{{ runner_user }}"
+        mode: "0755"
+
+    - name: Initialize tofu workspace
+      become: true
+      become_user: "{{ runner_user }}"
+      command: tofu init -input=false
+      args:
+        chdir: "{{ playbook_dir }}/../tofu/workspaces/machine2"
+      changed_when: false
+
+    - name: Apply tofu workspace
+      become: true
+      become_user: "{{ runner_user }}"
+      command: tofu apply -auto-approve -input=false
+      args:
+        chdir: "{{ playbook_dir }}/../tofu/workspaces/machine2"
+      register: tofu_apply
+      changed_when: "'0 added, 0 changed, 0 destroyed' not in tofu_apply.stdout and 'No changes' not in tofu_apply.stdout"
+
+  roles:
+    - role: monolithprojects.github_actions_runner
+      become: true
+      when: lookup('env', 'PERSONAL_ACCESS_TOKEN') != ""

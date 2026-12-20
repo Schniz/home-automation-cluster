@@ -13,11 +13,15 @@ permissions:
 jobs:
   plan:
     if: github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, linux]
+    runs-on: [self-hosted, "${{ matrix.runner }}"]
     environment: home
     strategy:
       matrix:
-        workspace: [machine1]
+        include:
+          - workspace: machine1
+            runner: home
+          - workspace: machine2
+            runner: machine2
     defaults:
       run:
         working-directory: tofu/workspaces/${{ matrix.workspace }}
