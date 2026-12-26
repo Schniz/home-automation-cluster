@@ -741,6 +741,38 @@ export default function machine1(): ComposeSpecification {
           ),
         },
       })),
+
+      itsmine: service("itsmine", (helpers) => ({
+        image: "ghcr.io/schniz/itsmine:main",
+        container_name: "itsmine",
+        networks: ["caddy"],
+        environment: [
+          "PUID=1000",
+          "PGID=1000",
+          "UMASK=022",
+          "TZ=Asia/Jerusalem",
+        ],
+        volumes: [
+          `${helpers.config}:/config`,
+          `${helpers.config}/data:/data`,
+          `${helpers.config}/state:/state`,
+        ],
+        labels: {
+          ...caddy.usingUpstreams("itsmine", 8765),
+        },
+        read_only: true,
+        tmpfs: ["/tmp"],
+        cap_drop: ["ALL"],
+        cap_add: [
+          "CHOWN",
+          "DAC_READ_SEARCH",
+          "FOWNER",
+          "SETUID",
+          "SETGID",
+          "SETPCAP",
+        ],
+        security_opt: ["no-new-privileges:true"],
+      })),
     },
   };
 }
