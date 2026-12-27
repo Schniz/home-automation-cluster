@@ -818,4 +818,41 @@ services:
       caddy_0.31_handle.0_handle: '@p0'
       caddy_0.31_handle.0_handle.reverse_proxy: '{{upstreams 4000}}'
       caddy_0.31_handle.1_reverse_proxy: '{{upstreams 3000}}'
+  itsmine:
+    restart: unless-stopped
+    image: ghcr.io/schniz/itsmine:main
+    container_name: itsmine
+    networks:
+      - caddy
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - UMASK=022
+      - TZ=Asia/Jerusalem
+    volumes:
+      - /media/SchlezExt/configs/itsmine:/config
+      - /media/SchlezExt/configs/itsmine/data:/data
+      - /media/SchlezExt/configs/itsmine/state:/state
+    labels:
+      caddy_0: '*.home.hagever.com'
+      caddy_0.tls.dns: vercel {env.VERCEL_API_TOKEN}
+      caddy_0.32_@itsmine: host itsmine.home.hagever.com
+      caddy_0.32_handle: '@itsmine'
+      caddy_32: http://itsmine
+      caddy_32.redir: https://itsmine.home.hagever.com{uri}
+      caddy_0.32_handle.reverse_proxy: '{{upstreams 8765}}'
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_READ_SEARCH
+      - FOWNER
+      - SETUID
+      - SETGID
+      - SETPCAP
+    security_opt:
+      - no-new-privileges:true
 
