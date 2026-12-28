@@ -1,0 +1,90 @@
+---
+# Installs the T3 Code CLI and runs its background service for runner_user.
+# LAN access stays on so a client can pair with `t3 pair`; T3 Connect needs
+# a sign-in from a device, so it stays off here.
+- name: Set up the T3 Code server
+  vars:
+    t3_home: "/home/{{ runner_user }}/.t3"
+    t3_bin_dir: "/home/{{ runner_user }}/.local/bin"
+    t3_bin: "/home/{{ runner_user }}/.local/bin/t3"
+  block:
+    - name: Find the user ID of "{{ runner_user }}" for T3 Code
+      command: id -u {{ runner_user }}
+      register: t3_runner_user_id
+      changed_when: false
+
+    - name: Keep the T3 Code server running while "{{ runner_user }}" is logged out
+      become: true
+      command: loginctl enable-linger {{ runner_user }}
+      changed_when: false
+
+    - name: Wait for the systemd user manager of "{{ runner_user }}"
+      become: true
+      wait_for:
+        path: "/run/user/{{ t3_runner_user_id.stdout }}/systemd/private"
+        timeout: 30
+
+    - name: Install or update the T3 Code CLI
+      become: true
+      become_user: "{{ runner_user }}"
+      environment:
+        HOME: "/home/{{ runner_user }}"
+        T3CODE_HOME: "{{ t3_home }}"
+        T3CODE_INSTALL_BIN_DIR: "{{ t3_bin_dir }}"
+        T3_BIN: "{{ t3_bin }}"
+      shell: |
+        set -euo pipefail
+        before="$("$T3_BIN" --version 2>/dev/null || true)"
+        curl -fsSL https://t3.codes/install.sh | sh
+        after="$("$T3_BIN" --version)"
+        if [ "$before" != "$after" ]; then
+          echo "T3_CLI_CHANGED"
+        fi
+      args:
+        executable: /bin/bash
+      register: t3_cli_install
+      changed_when: "'T3_CLI_CHANGED' in t3_cli_install.stdout"
+
+    - name: Install the T3 Code background service with LAN access
+      become: true
+      become_user: "{{ runner_user }}"
+      environment:
+        HOME: "/home/{{ runner_user }}"
+        XDG_RUNTIME_DIR: "/run/user/{{ t3_runner_user_id.stdout }}"
+        DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ t3_runner_user_id.stdout }}/bus"
+        T3CODE_HOME: "{{ t3_home }}"
+        T3CODE_INSTALL_BIN_DIR: "{{ t3_bin_dir }}"
+      command: "{{ t3_bin }} up --lan --yes --base-dir {{ t3_home }}"
+      register: t3_up
+      changed_when: >-
+        ('Service installed' in t3_up.stdout) or
+        ('Service updated' in t3_up.stdout) or
+        ('Service update to' in t3_up.stdout) or
+        ('Updating T3 Code' in t3_up.stdout) or
+        ('Restarting T3 Code' in t3_up.stdout) or
+        ('Restarted the T3 Code service' in t3_up.stdout) or
+        ('Restart queued' in t3_up.stdout)
+      failed_when: >-
+        t3_up.rc != 0 or
+        ('Service setup failed' in t3_up.stdout) or
+        ('Service setup failed' in t3_up.stderr)
+
+    - name: Verify the T3 Code background service is installed
+      become: true
+      become_user: "{{ runner_user }}"
+      environment:
+        HOME: "/home/{{ runner_user }}"
+        XDG_RUNTIME_DIR: "/run/user/{{ t3_runner_user_id.stdout }}"
+        DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ t3_runner_user_id.stdout }}/bus"
+      command: "{{ t3_bin }} service status --base-dir {{ t3_home }}"
+      register: t3_service_status
+      changed_when: false
+      failed_when: "'Status: installed' not in t3_service_status.stdout"
+
+    - name: Add ~/.local/bin to the PATH of "{{ runner_user }}"
+      become: true
+      become_user: "{{ runner_user }}"
+      lineinfile:
+        path: "/home/{{ runner_user }}/.bashrc"
+        line: 'export PATH="$HOME/.local/bin:$PATH"'
+        create: true
