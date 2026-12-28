@@ -469,6 +469,9 @@
         line: 'export PATH="$HOME/.opencode/bin:$PATH"'
         create: true
 
+    - name: Set up the T3 Code server
+      include_tasks: "{{ playbook_dir }}/tasks/t3-server.yaml"
+
     - name: Apply machine1 OpenTofu workspace
       become: true
       block:
