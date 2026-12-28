@@ -1,7 +1,7 @@
 ---
 # Installs the T3 Code CLI and runs its background service for runner_user.
-# LAN access stays on so a client can pair with `t3 pair`; T3 Connect needs
-# a sign-in from a device, so it stays off here.
+# LAN access lets Caddy on machine1 proxy t3.home.hagever.com to it; T3 Connect
+# needs a sign-in from a device, so it stays off here.
 - name: Set up the T3 Code server
   vars:
     t3_home: "/home/{{ runner_user }}/.t3"

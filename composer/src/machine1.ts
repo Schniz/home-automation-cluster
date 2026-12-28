@@ -28,6 +28,11 @@ const opencodeServer = {
   port: 49374,
 };
 
+/** The T3 Code background service runs on the host, not in Docker. See ansible/tasks/t3-server.yaml */
+const t3Server = {
+  port: 3773,
+};
+
 type ServiceHelpers = {
   config: string;
 };
@@ -50,14 +55,7 @@ function service(
 export default function machine1(): ComposeSpecification {
   const caddy = createCaddyProxy({ rootDomain: "home.hagever.com" });
 
-  return {
-    version: "3",
-    networks: {
-      caddy: {
-        external: true,
-      },
-    },
-    services: {
+  const services: Record<string, DefinitionsService> = {
       watchtower: service("watchtower", (helpers) => ({
         image: "nickfedor/watchtower:latest",
         container_name: "watchtower",
@@ -741,7 +739,6 @@ export default function machine1(): ComposeSpecification {
           ),
         },
       })),
-
       itsmine: service("itsmine", (helpers) => ({
         image: "ghcr.io/schniz/itsmine:main",
         container_name: "itsmine",
@@ -773,6 +770,28 @@ export default function machine1(): ComposeSpecification {
         ],
         security_opt: ["no-new-privileges:true"],
       })),
+  };
+
+  // Added after the other services so it does not renumber their caddy labels.
+  const caddyService = services.caddy;
+  const caddyLabels = caddyService?.labels;
+  if (!caddyService || !caddyLabels || Array.isArray(caddyLabels)) {
+    throw new Error("caddy service labels must be an object");
+  }
+  caddyService.labels = {
+    ...caddyLabels,
+    ...caddy.subdomainDefinition("t3", {
+      reverse_proxy: `http://${machines.main}:${t3Server.port}`,
+    }),
+  };
+
+  return {
+    version: "3",
+    networks: {
+      caddy: {
+        external: true,
+      },
     },
+    services,
   };
 }
