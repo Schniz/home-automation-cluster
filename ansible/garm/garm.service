@@ -1,6 +1,6 @@
 [Unit]
 Description=GitHub Actions Runner Manager (garm)
-After=network-online.target incus.service
+After=network-online.target
 Wants=network-online.target
 
 [Service]

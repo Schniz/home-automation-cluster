@@ -222,28 +222,6 @@
               - "libvirt"
             append: yes
 
-    - name: Install OpenTofu
-      become: true
-      block:
-        - name: Download OpenTofu apt signing key
-          get_url:
-            url: https://packages.opentofu.org/opentofu/tofu/gpgkey
-            dest: /etc/apt/keyrings/opentofu.asc
-            mode: "0644"
-
-        - name: Add OpenTofu repository
-          apt_repository:
-            repo: "deb [signed-by=/etc/apt/keyrings/opentofu.asc] https://packages.opentofu.org/opentofu/tofu/any/ any main"
-            filename: opentofu
-            state: present
-
-        - name: Install tofu
-          apt:
-            name: tofu
-            state: latest
-            update_cache: true
-            cache_valid_time: 3600
-
     - name: Install Rex
       become: true
       block:
@@ -472,44 +450,6 @@
     - name: Set up the T3 Code server
       include_tasks: "{{ playbook_dir }}/tasks/t3-server.yaml"
 
-    - name: Apply machine1 OpenTofu workspace
-      become: true
-      block:
-        - name: Install Incus
-          apt:
-            name: incus
-            state: present
-
-        - name: Allow "{{runner_user}}" to use Incus
-          user:
-            name: "{{runner_user}}"
-            groups:
-              - "incus-admin"
-            append: yes
-
-        - name: Create machine1 state directory
-          file:
-            path: /var/lib/tofu/machine1
-            state: directory
-            owner: "{{runner_user}}"
-            group: "{{runner_user}}"
-            mode: "0755"
-
-        - name: Initialize tofu workspace
-          command: tofu init -input=false
-          args:
-            chdir: "{{ playbook_dir }}/../tofu/workspaces/machine1"
-          become_user: "{{ runner_user }}"
-          changed_when: false
-
-        - name: Apply tofu workspace
-          command: tofu apply -auto-approve -input=false
-          args:
-            chdir: "{{ playbook_dir }}/../tofu/workspaces/machine1"
-          become_user: "{{ runner_user }}"
-          register: tofu_apply
-          changed_when: "'0 added, 0 changed, 0 destroyed' not in tofu_apply.stdout"
-
     - name: Add EDITOR=vim to {{runner_user}}
       become: true
       lineinfile:
@@ -540,7 +480,7 @@
     #
     # TODO: the "docker" group is root-equivalent on this host (owner accepted
     # this for now). To remove it: rootless Docker for orbit-runner, or run the
-    # runner inside an Incus VM.
+    # runner inside a Proxmox VM.
     - name: Set up the Orbit CI runner
       when: lookup('env', 'PERSONAL_ACCESS_TOKEN') != ""
       block:
@@ -557,9 +497,9 @@
             update_cache: true
             cache_valid_time: 3600
 
-        # No sudo, no password, and no libvirt or incus-admin group, so this user
-        # cannot use the Incus or libvirt sockets. It cannot read the home of
-        # "{{runner_user}}" if that home is not world-readable (Ubuntu default: 0750).
+        # No sudo, no password, and no libvirt group, so this user cannot use the
+        # libvirt socket. It cannot read the home of "{{runner_user}}" if that
+        # home is not world-readable (Ubuntu default: 0750).
         - name: Create the "orbit-runner" user
           become: true
           user:
