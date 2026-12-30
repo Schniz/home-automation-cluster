@@ -1,23 +1,20 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/ansible/ansible-lint/main/src/ansiblelint/schemas/ansible.json#/$defs/playbook
 ---
-# Installs GARM (GitHub Actions Runner Manager) with the Incus provider, and
-# the Proxmox provider when PROXMOX_GARM_TOKEN_SECRET is set.
+# Installs GARM (GitHub Actions Runner Manager) with the Proxmox provider.
 #
-# GARM creates a fresh Incus or Proxmox VM for every queued job, registers an
-# ephemeral runner inside it, and deletes the VM when the job ends. The host
-# runner keeps running the deploy and tofu jobs because those configure the
-# host itself.
+# GARM creates a fresh Proxmox VM for every queued job, registers an ephemeral
+# runner inside it, and deletes the VM when the job ends. The host runner keeps
+# running the deploy job because that configures the host itself.
 #
 # ansible/main.yaml imports this playbook, so a normal deploy installs it. To
 # apply it by hand on the host:
 #
 #   ansible-playbook ansible/garm/main.yaml --connection=local
-- name: Install GARM with ephemeral Incus VM runners
+- name: Install GARM with ephemeral Proxmox VM runners
   hosts: all
   become: false
   vars:
     garm_version: "v0.2.2"
-    garm_provider_incus_version: "v0.1.6"
     garm_provider_proxmox_version: "2026.12.4"
     garm_api_port: 9999
     garm_scoped_repos:
@@ -43,17 +40,7 @@
         version: "{{ garm_version }}"
         url: "https://github.com/cloudbase/garm/releases/download/{{ garm_version }}/garm-cli-linux-{{ garm_arch }}.tgz"
         dest: /usr/local/bin
-      - file: "garm-provider-incus-linux-{{ garm_arch }}.tgz"
-        version: "{{ garm_provider_incus_version }}"
-        url: "https://github.com/cloudbase/garm-provider-incus/releases/download/{{ garm_provider_incus_version }}/garm-provider-incus-linux-{{ garm_arch }}.tgz"
-        dest: /opt/garm/providers.d
   tasks:
-    - name: Ensure the Incus admin group exists
-      become: true
-      group:
-        name: incus-admin
-        state: present
-
     - name: Create the GARM system user
       become: true
       user:
@@ -61,9 +48,6 @@
         system: true
         shell: /usr/bin/false
         create_home: false
-        groups:
-          - incus-admin
-        append: true
 
     - name: Create GARM directories
       become: true
@@ -88,7 +72,7 @@
       loop_control:
         label: "{{ item.file }}"
 
-    - name: Install GARM, garm-cli and the Incus provider
+    - name: Install GARM and garm-cli
       become: true
       unarchive:
         src: "/tmp/{{ item.version }}-{{ item.file }}"
@@ -171,17 +155,6 @@
       notify:
         - restart garm
 
-    - name: Configure the Incus provider
-      become: true
-      template:
-        src: garm-provider-incus.toml.j2
-        dest: /etc/garm/garm-provider-incus.toml
-        owner: garm
-        group: garm
-        mode: "0640"
-      notify:
-        - restart garm
-
     - name: Write the Proxmox token secret
       become: true
       copy:
@@ -215,15 +188,6 @@
         - restart garm
       when: garm_proxmox_token | length > 0
 
-    - name: Describe the runner VM to the Incus provider
-      become: true
-      copy:
-        src: runner-extra-specs.json
-        dest: /etc/garm/runner-extra-specs.json
-        owner: garm
-        group: garm
-        mode: "0644"
-
     - name: Describe the runner VM to the Proxmox provider
       become: true
       copy:
@@ -233,6 +197,16 @@
         group: garm
         mode: "0644"
       when: garm_proxmox_token | length > 0
+
+    - name: Remove old Incus provider files
+      become: true
+      file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/garm/garm-provider-incus.toml
+        - /etc/garm/runner-extra-specs.json
+        - /opt/garm/providers.d/garm-provider-incus
 
     - name: Install the GARM systemd unit
       become: true
@@ -284,7 +258,9 @@
     # "Administration" and "Webhooks" read and write on each scoped repository.
     - name: Bootstrap GARM pools for the scoped repositories
       become: true
-      when: lookup('env', 'PERSONAL_ACCESS_TOKEN') != ""
+      when:
+        - lookup('env', 'PERSONAL_ACCESS_TOKEN') != ""
+        - garm_proxmox_token | length > 0
       command: "{{ playbook_dir }}/garm/bootstrap.sh"
       register: garm_bootstrap
       changed_when: "'scoped pool ready' in garm_bootstrap.stdout"
@@ -293,7 +269,6 @@
         GH_PAT: "{{ lookup('env', 'PERSONAL_ACCESS_TOKEN') }}"
         GARM_ADMIN_PASSWORD_FILE: /etc/garm/admin.password
         SCOPED_REPOS: "{{ garm_scoped_repos | join(',') }}"
-        PROXMOX_ENABLED: "{{ 'true' if garm_proxmox_token | length > 0 else 'false' }}"
 
     - name: Report a failed GARM bootstrap
       debug:

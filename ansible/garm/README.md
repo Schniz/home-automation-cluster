@@ -1,20 +1,21 @@
-# Ephemeral Incus VM runners (GARM)
+# Ephemeral Proxmox VM runners (GARM)
 
 Two runner tiers:
 
 | Tier | Lives where | Registered to | Label | Can touch the host |
 | --- | --- | --- | --- | --- |
 | **elevated** | the host, one long-lived runner | `Schniz/home-automation-cluster` only | `home` | yes |
-| **scoped** | a fresh Incus VM per job | the other repos, one pool each | `scoped` | no |
+| **scoped** | a fresh Proxmox VM per job | the other repos, one pool each | `scoped` | no |
 
-GARM (GitHub Actions Runner Manager) provisions the scoped tier. One queued job
-becomes one VM, the runner takes exactly one job, and GARM deletes the VM when
-the job ends. Nothing from a scoped build touches the host filesystem.
+GARM (GitHub Actions Runner Manager) provisions the scoped tier with
+`garm-provider-proxmox`. One queued job becomes one VM, the runner takes exactly
+one job, and GARM deletes the VM when the job ends. Nothing from a scoped build
+touches the host filesystem.
 
 ## How it works
 
 ```
-GitHub            host:9999 (GARM)              Incus
+GitHub            host:9999 (GARM)           Proxmox 192.168.31.10
   |                     |                         |
   |-- workflow_job ---->|                         |
   |                     |-- create VM ----------->|
@@ -34,24 +35,31 @@ adds that repository.
 
 | File | Purpose |
 | --- | --- |
-| `ansible/garm/main.yaml` | Installs GARM, `garm-cli` and `garm-provider-incus`, writes configs and the systemd unit |
-| `ansible/garm/config.toml.j2` | GARM config (API on `:9999`, sqlite, Incus provider) |
-| `ansible/garm/garm-provider-incus.toml.j2` | Provider config (unix socket, VM instances) |
+| `ansible/garm/main.yaml` | Installs GARM, `garm-cli` and `garm-provider-proxmox`, writes configs and the systemd unit |
+| `ansible/garm/config.toml.j2` | GARM config (API on `:9999`, sqlite, Proxmox provider) |
 | `ansible/garm/garm-provider-proxmox.toml.j2` | Proxmox provider config (API URL, VMID range, template, flavors) |
 | `ansible/garm/pve-root-ca.pem` | CA certificate of the Proxmox `kamrui` node |
-| `ansible/garm/runner-extra-specs.json` | Pool extra specs: Docker + build tools, `runner` in the `docker` group |
 | `ansible/garm/runner-proxmox-extra-specs.json` | Proxmox pool extra specs: no upgrades, `runner` in the `docker` group |
-| `ansible/garm/bootstrap.sh` | One-time `garm-cli` bootstrap: admin, PAT, one scoped pool per repo |
+| `ansible/garm/bootstrap.sh` | Bootstrap: admin, PAT, one Proxmox pool per scoped repo |
 | `ansible/garm/PROXMOX.md` | Runbook for recreating the Proxmox host and rotating the API token |
-| `tofu/workspaces/machine1/main.tf` | `garm-vm` Incus profile used as the pool flavor |
 
 ## Setup
 
-1. Apply the Incus profile (done by the deploy playbook):
+1. Prepare Proxmox (see [`PROXMOX.md`](PROXMOX.md)):
 
    ```sh
-   cd tofu/workspaces/machine1 && tofu apply
+   garm-provider-proxmox init --yes --vmid-range 7000-7099 --image ubuntu-24.04 \
+     --disk-storage local-lvm --bridge vmbr0 --pool garm-runners \
+     --iso-storage garm-cloudinit --provider-api-url https://192.168.31.10:8006 \
+     --provider-executable /opt/garm/providers.d/garm-provider-proxmox
    ```
+
+   Put the token secret from `/etc/garm/proxmox-token-secret` on the Proxmox
+   node into the `PROXMOX_GARM_TOKEN_SECRET` secret of the `home` environment.
+   The deploy playbook installs the provider, writes
+   `/etc/garm/proxmox-token-secret` and adds the provider to GARM. When the
+   secret is empty, the Proxmox provider is skipped and no scoped pools are
+   created.
 
 2. Install GARM. `ansible/main.yaml` imports the GARM playbook, so a normal
    deploy does this. To apply it by hand on the host:
@@ -76,14 +84,18 @@ adds that repository.
    The address is the host LAN IP because Caddy runs in a container. Reload
    Caddy after the change.
 
-4. Bootstrap the scoped pools. The PAT needs `repo` and `admin:repo_hook` so
-   GARM can install the `workflow_job` webhook on each repository:
+4. Bootstrap the scoped pools. The PAT needs `repo` and `admin:repo_hook` for a
+   classic token, or repository `Administration: Read and write` and
+   `Webhooks: Read and write` for a fine-grained token:
 
    ```sh
    GH_PAT=... GARM_ADMIN_PASSWORD=... \
      SCOPED_REPOS=Schniz/orbit,Schniz/other-repo \
      ansible/garm/bootstrap.sh
    ```
+
+   Runner VMs reach GARM at `GARM_HOST_IP` (default `192.168.31.38`). Override
+   it if the host LAN address changes.
 
 5. Send a job to a scoped runner with the `scoped` label:
 
@@ -99,18 +111,19 @@ and pool. A runner from one repository cannot run another repository's jobs.
 
 ## Pool sizing
 
-The defaults are 4 vCPU and 8 GiB per VM, zero warm runners and at most four
-concurrent VMs per repository. Change the size with:
+The Proxmox defaults are the `medium` flavor (4 vCPU, 8 GiB, 40 GiB), zero warm
+runners and at most four concurrent VMs per repository. Change the pool with:
 
 ```sh
-tofu apply -var runner_vm_cpus=2 -var runner_vm_memory=4GiB
+garm-cli pool update <id> --min-idle-runners=1
+garm-cli pool update <id> --max-runners=6
 ```
 
-Change the pool with `garm-cli pool update <id> --min-idle-runners=1` or
-`--max-runners=6`. `MIN_IDLE_RUNNERS` and `MAX_RUNNERS` only apply on the first
-bootstrap run.
+Change `PROXMOX_FLAVOR`, `PROXMOX_IMAGE` or `PROXMOX_ARCH` for the bootstrap
+defaults, or edit the flavors in `garm-provider-proxmox.toml.j2` and redeploy.
+`MIN_IDLE_RUNNERS` and `MAX_RUNNERS` only apply on the first bootstrap run.
 
-The first job pays for the image pull, boot and runner install. Set
+The first job pays for image pull, boot and runner install. Set
 `MIN_IDLE_RUNNERS=1` if that latency hurts.
 
 ## Proxmox provider
@@ -118,66 +131,44 @@ The first job pays for the image pull, boot and runner install. Set
 See [`PROXMOX.md`](PROXMOX.md) for the full runbook: recreating the setup on a
 new Proxmox host and rotating the API token secret.
 
-GARM also has a `proxmox` provider that runs alongside Incus. It controls the
-Proxmox host at `https://192.168.31.10:8006` (node `kamrui`):
+GARM controls the Proxmox host at `https://192.168.31.10:8006` (node `kamrui`):
 
 - template `garm-ubuntu-2404` on `local-lvm`;
 - VMIDs `7000-7099`, resource pool `garm-runners`, cloud-init storage
   `garm-cloudinit`, bridge `vmbr0`;
-- API token `garm@pve!provider`.
+- API token `garm@pve!provider`;
+- source of truth for the token secret is the macOS login keychain (service
+  `home-automation-cluster`, account `PROXMOX_GARM_TOKEN_SECRET`), also stored
+  as the GitHub `home` environment secret.
 
-Prepare Proxmox with the provider's own `init`:
-
-```sh
-garm-provider-proxmox init --yes --vmid-range 7000-7099 --image ubuntu-24.04 \
-  --disk-storage local-lvm --bridge vmbr0 --pool garm-runners \
-  --iso-storage garm-cloudinit --provider-api-url https://192.168.31.10:8006 \
-  --provider-executable /opt/garm/providers.d/garm-provider-proxmox
-```
-
-Put the token secret from `/etc/garm/proxmox-token-secret` on the Proxmox node
-into the `PROXMOX_GARM_TOKEN_SECRET` secret of the `home` environment. The
-deploy playbook installs the provider, writes `/etc/garm/proxmox-token-secret`
-and adds the provider to GARM. When the secret is empty, the Proxmox provider
-is skipped and Incus keeps working alone.
-
-`bootstrap.sh` adds one Proxmox pool per scoped repository with the same
-`self-hosted,scoped` labels as Incus and the `medium` flavor (4 vCPU, 8 GiB,
-40 GiB). Change `PROXMOX_ENABLED=false`, `PROXMOX_FLAVOR`, `PROXMOX_LABELS` or
-`PROXMOX_ARCH` to tune it. Size the Proxmox pools with `garm-cli pool update`.
+`bootstrap.sh` adds one Proxmox pool per scoped repository with the
+`self-hosted,scoped` labels and the `medium` flavor. Size the Proxmox pools with
+`garm-cli pool update`.
 
 ## Elevated runner
 
-`run-playbook.yml` and `tofu-plan.yml` use `runs-on: [self-hosted, home]`. That
-is the elevated runner. They run Ansible, Docker Compose and `tofu` against the
-host, so a disposable VM cannot run them. If you ever add a scoped pool for
-`home-automation-cluster`, keep the `home` label off it so these jobs stay on
-the host.
+`run-playbook.yml` uses `runs-on: [self-hosted, home]`. That is the elevated
+runner. It runs Ansible and Docker Compose against the host, so a disposable VM
+cannot run it. If you ever add a scoped pool for `home-automation-cluster`, keep
+the `home` label off it so these jobs stay on the host.
 
 The elevated label is `home` because that is what the existing runner role
 registers. Renaming it to `elevated` means re-registering the host runner and
-updating both workflows.
+updating the workflow.
 
 ## What this does not isolate
 
-The VM is a separate kernel and filesystem, but it is on `incusbr0` and can
-reach the host and the LAN like any other machine. Builds from untrusted pull
-requests still need a network ACL or a dedicated Incus project and bridge.
-Do not point untrusted fork PRs at a scoped pool before that exists.
+The VM is a separate kernel and filesystem, but it is on `vmbr0` and can reach
+the host and the LAN like any other machine. Builds from untrusted pull requests
+still need a network ACL or a dedicated bridge. Do not point untrusted fork PRs
+at a scoped pool before that exists.
 
 ## Operations
 
 ```sh
+garm-cli provider list
 garm-cli pool list
 garm-cli runner list
 garm-cli runner show <name>
 journalctl -u garm -f
-incus list
 ```
-
-## Alternative
-
-[`meigma/incus-gh-runner`](https://github.com/meigma/incus-gh-runner) uses
-GitHub runner scale sets instead of webhooks, so it needs no inbound route.
-It requires a GitHub App and Incus 7.0 or newer. GARM is the better fit here
-because the host already has a PAT and a public Caddy endpoint.
