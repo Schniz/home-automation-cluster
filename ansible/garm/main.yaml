@@ -19,6 +19,7 @@
     garm_api_port: 9999
     garm_scoped_repos:
       - Schniz/orbit
+      - Schniz/krembo
     garm_arch: "{{ 'arm64' if ansible_architecture == 'aarch64' else 'amd64' }}"
     garm_proxmox_token: "{{ lookup('env', 'PROXMOX_GARM_TOKEN_SECRET') | trim }}"
     garm_proxmox_api_url: "https://192.168.31.10:8006"
@@ -261,7 +262,7 @@
       when:
         - lookup('env', 'PERSONAL_ACCESS_TOKEN') != ""
         - garm_proxmox_token | length > 0
-      command: "{{ playbook_dir }}/garm/bootstrap.sh"
+      command: "{{ playbook_dir }}/bootstrap.sh"
       register: garm_bootstrap
       changed_when: "'scoped pool ready' in garm_bootstrap.stdout"
       failed_when: false
