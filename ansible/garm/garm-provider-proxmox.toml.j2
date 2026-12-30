@@ -1,0 +1,36 @@
+# Managed by ansible/garm/main.yaml. Do not edit by hand.
+log_level = "info"
+
+[proxmox]
+api_url = "{{ garm_proxmox_api_url }}"
+token_id = "{{ garm_proxmox_token_id }}"
+token_secret_file = "/etc/garm/proxmox-token-secret"
+ca_cert_file = "/etc/garm/pve-root-ca.pem"
+
+[vm]
+nodes = {{ garm_proxmox_nodes | to_json }}
+template = "{{ garm_proxmox_template }}"
+vmid_min = {{ garm_proxmox_vmid_min }}
+vmid_max = {{ garm_proxmox_vmid_max }}
+pool = "{{ garm_proxmox_pool }}"
+clone_mode = "linked"
+bridge = "{{ garm_proxmox_bridge }}"
+
+[cloud_init]
+method = "iso"
+storage = "{{ garm_proxmox_iso_storage }}"
+
+[flavors.small]
+cores = 2
+memory_mb = 4096
+disk_gb = 20
+
+[flavors.medium]
+cores = 4
+memory_mb = 8192
+disk_gb = 40
+
+[flavors.large]
+cores = 8
+memory_mb = 16384
+disk_gb = 80

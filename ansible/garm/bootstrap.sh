@@ -23,6 +23,11 @@
 #   MIN_IDLE_RUNNERS     (default 0)
 #   MAX_RUNNERS          (default 4)
 #   INCUS_BRIDGE         (default incusbr0)
+#   PROXMOX_ENABLED      set to true to add a Proxmox pool per repo (default false)
+#   PROXMOX_FLAVOR       (default medium)
+#   PROXMOX_IMAGE        (default default)
+#   PROXMOX_LABELS       (default self-hosted,scoped)
+#   PROXMOX_ARCH         (default amd64)
 set -euo pipefail
 
 : "${GH_PAT:?set GH_PAT to a PAT with repo and admin:repo_hook}"
@@ -41,6 +46,11 @@ labels="${RUNNER_LABELS:-self-hosted,scoped}"
 min_idle="${MIN_IDLE_RUNNERS:-0}"
 max_runners="${MAX_RUNNERS:-4}"
 bridge="${INCUS_BRIDGE:-incusbr0}"
+proxmox_enabled="${PROXMOX_ENABLED:-false}"
+proxmox_flavor="${PROXMOX_FLAVOR:-medium}"
+proxmox_image="${PROXMOX_IMAGE:-default}"
+proxmox_labels="${PROXMOX_LABELS:-$labels}"
+proxmox_arch="${PROXMOX_ARCH:-amd64}"
 
 case "$(uname -m)" in
   x86_64) runner_arch=amd64 ;;
@@ -110,6 +120,24 @@ for full in "${repos[@]}"; do
       --os-type linux \
       --tags "$labels" \
       --extra-specs-file /etc/garm/runner-extra-specs.json
+  fi
+
+  if [ "$proxmox_enabled" = "true" ]; then
+    if ! garm-cli pool list --repo "$full" 2>/dev/null | grep "proxmox" >/dev/null; then
+      garm-cli pool add \
+        --repo "$full" \
+        --enabled \
+        --provider-name proxmox \
+        --flavor "$proxmox_flavor" \
+        --image "$proxmox_image" \
+        --max-runners "$max_runners" \
+        --min-idle-runners "$min_idle" \
+        --os-arch "$proxmox_arch" \
+        --os-type linux \
+        --tags "$proxmox_labels" \
+        --extra-specs-file /etc/garm/runner-proxmox-extra-specs.json
+    fi
+    echo "proxmox pool ready for ${full}"
   fi
 
   echo "scoped pool ready for ${full}"

@@ -30,3 +30,13 @@ description = "Local Incus (one ephemeral VM per job)"
 [provider.external]
 provider_executable = "/opt/garm/providers.d/garm-provider-incus"
 config_file = "/etc/garm/garm-provider-incus.toml"
+{% if garm_proxmox_token | length > 0 %}
+[[provider]]
+name = "proxmox"
+provider_type = "external"
+description = "Proxmox VE on {{ garm_proxmox_api_url }} (one ephemeral VM per job)"
+[provider.external]
+provider_executable = "/opt/garm/providers.d/garm-provider-proxmox"
+config_file = "/etc/garm/garm-provider-proxmox.toml"
+interface_version = "v0.1.1"
+{% endif %}

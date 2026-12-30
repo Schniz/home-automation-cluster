@@ -14,6 +14,7 @@ jobs:
         env:
           PGP_PRIVATE_KEY: ${{ secrets.PGP_PRIVATE_KEY }}
           PERSONAL_ACCESS_TOKEN: ${{ secrets.GH_PERSONAL_ACCESS_TOKEN }}
+          PROXMOX_GARM_TOKEN_SECRET: ${{ secrets.PROXMOX_GARM_TOKEN_SECRET }}
         with:
           playbook: ansible/main.yaml
           directory: ./
