@@ -120,7 +120,7 @@ Then check the GARM host:
 
 ```sh
 garm-cli provider list
-garm-cli pool list
+garm-cli scaleset list --all
 journalctl -u garm -f
 ```
 
@@ -132,7 +132,7 @@ curl -fsS --cacert ansible/garm/pve-root-ca.pem \
   https://NEW_PROXMOX_IP:8006/api2/json/version
 ```
 
-Run a job with the `self-hosted,scoped` labels to confirm GARM creates and
+Run a job with `runs-on: scoped` to confirm GARM creates and
 deletes a Proxmox VM.
 
 ## Rotate the Proxmox API token

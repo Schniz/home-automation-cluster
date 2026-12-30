@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 #
-# Bootstrap for GARM: admin user, GitHub PAT, and one Proxmox runner pool per
-# repository. Run it on the host after ansible/garm/main.yaml and after the
-# Caddy route for the webhook exists.
+# Bootstrap for GARM: admin user, GitHub PAT, and one Proxmox runner scale set
+# per repository. Run it on the host after ansible/garm/main.yaml.
+#
+# Scale sets need no webhook: GARM long polls GitHub for jobs, so GitHub never
+# has to reach the LAN.
 #
 # The elevated runner is the existing host runner, registered to
 # Schniz/home-automation-cluster with the "home" label. This script never adds
 # that repository. It only provisions disposable Proxmox VMs for scoped repos.
 #
 # Required:
-#   GH_PAT               PAT with repo + admin:repo_hook (for webhook management)
+#   GH_PAT               PAT with repo + admin:repo_hook
 #   GARM_ADMIN_PASSWORD  password for the GARM admin user
 #                        (or GARM_ADMIN_PASSWORD_FILE, a file with the password)
 #   SCOPED_REPOS         comma-separated owner/name list for scoped runners
@@ -18,7 +20,7 @@
 #   GARM_URL             API base      (default http://127.0.0.1:9999)
 #   GARM_WEBHOOK_URL     public base   (default https://garm.home.hagever.com)
 #   GARM_HOST_IP         IP runner VMs use to reach GARM (default 192.168.31.38)
-#   RUNNER_LABELS        (default self-hosted,scoped)
+#   SCALESET_NAME        value for `runs-on` in workflows (default scoped)
 #   MIN_IDLE_RUNNERS     (default 0)
 #   MAX_RUNNERS          (default 4)
 #   PROXMOX_FLAVOR       (default medium)
@@ -37,7 +39,7 @@ scoped_repos="$SCOPED_REPOS"
 garm_url="${GARM_URL:-http://127.0.0.1:9999}"
 webhook_url="${GARM_WEBHOOK_URL:-https://garm.home.hagever.com}"
 garm_host_ip="${GARM_HOST_IP:-192.168.31.38}"
-labels="${RUNNER_LABELS:-self-hosted,scoped}"
+scaleset_name="${SCALESET_NAME:-scoped}"
 min_idle="${MIN_IDLE_RUNNERS:-0}"
 max_runners="${MAX_RUNNERS:-4}"
 proxmox_flavor="${PROXMOX_FLAVOR:-medium}"
@@ -89,14 +91,14 @@ for full in "${repos[@]}"; do
       --name "${full##*/}" \
       --credentials github-pat \
       --random-webhook-secret \
-      --install-webhook \
       --pool-balancer-type pack
   fi
 
-  if ! garm-cli pool list --repo "$full" 2>/dev/null | grep "proxmox" >/dev/null; then
-    garm-cli pool add \
+  if ! garm-cli scaleset list --repo "$full" 2>/dev/null | grep "$scaleset_name" >/dev/null; then
+    garm-cli scaleset add \
       --repo "$full" \
       --enabled \
+      --name "$scaleset_name" \
       --provider-name proxmox \
       --flavor "$proxmox_flavor" \
       --image "$proxmox_image" \
@@ -104,13 +106,12 @@ for full in "${repos[@]}"; do
       --min-idle-runners "$min_idle" \
       --os-arch "$proxmox_arch" \
       --os-type linux \
-      --tags "$labels" \
       --extra-specs-file /etc/garm/runner-proxmox-extra-specs.json
   fi
 
-  echo "scoped pool ready for ${full}"
+  echo "scale set ready for ${full}"
 done
 
-echo "done. Check the pools and runners with:"
-echo "  garm-cli pool list"
+echo "done. Check the scale sets and runners with:"
+echo "  garm-cli scaleset list --all"
 echo "  garm-cli runner list"
