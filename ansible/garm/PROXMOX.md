@@ -1,0 +1,224 @@
+# GARM Proxmox provider runbook
+
+Operator runbook for the `proxmox` GARM provider. The current host is `kamrui`
+at `https://192.168.31.10:8006`. `ansible/garm/main.yaml` is the source of truth
+for the API URL, node, template, VMID range and storage.
+
+## Where everything lives
+
+| Thing | Location |
+| --- | --- |
+| Provider binary | `/opt/garm/providers.d/garm-provider-proxmox` on the GARM host (`machine1`) |
+| Provider config | `/etc/garm/garm-provider-proxmox.toml` on the GARM host |
+| Token secret on the GARM host | `/etc/garm/proxmox-token-secret` |
+| Proxmox CA on the GARM host | `/etc/garm/pve-root-ca.pem` |
+| Proxmox API token secret (source of truth) | macOS login keychain: service `home-automation-cluster`, account `PROXMOX_GARM_TOKEN_SECRET` |
+| GitHub Actions secret | `home` environment, `PROXMOX_GARM_TOKEN_SECRET` |
+| Proxmox user and token | `garm@pve`, token `provider` |
+| Proxmox resources | pool `garm-runners`, storage `garm-cloudinit`, template `garm-ubuntu-2404`, VMIDs `7000-7099` |
+
+The deploy workflow passes `PROXMOX_GARM_TOKEN_SECRET` from the `home`
+environment secret to `ansible/garm/main.yaml`. The playbook writes it to the
+GARM host. When the secret is empty, the Proxmox provider is not configured.
+
+## Recreate on a new Proxmox host
+
+### 1. Prepare the Proxmox node
+
+Requirements: Proxmox VE 8.4 or later (9.x is fine), x86-64, internet access,
+and a free VMID range. Pick the disk storage (for example `local-lvm`), the
+bridge (for example `vmbr0`), and the VMID range (for example `7000-7099`).
+
+On the Proxmox node as root, download the provider and run `init`:
+
+```sh
+VERSION=2026.12.4
+BASE="https://github.com/Impre-visible/garm-provider-proxmox/releases/download/${VERSION}"
+curl -fsSLO "$BASE/garm-provider-proxmox_linux_amd64.tar.gz" "$BASE/checksums.txt"
+sha256sum --check --ignore-missing checksums.txt
+tar -xzf garm-provider-proxmox_linux_amd64.tar.gz garm-provider-proxmox
+chmod +x garm-provider-proxmox
+./garm-provider-proxmox init --yes \
+  --vmid-range 7000-7099 \
+  --image ubuntu-24.04 \
+  --disk-storage local-lvm \
+  --bridge vmbr0 \
+  --pool garm-runners \
+  --iso-storage garm-cloudinit \
+  --provider-api-url "https://NEW_PROXMOX_IP:8006" \
+  --provider-executable /opt/garm/providers.d/garm-provider-proxmox
+```
+
+This creates the user, API token, roles, resource pool, cloud-init storage and
+runner template (about 5 minutes for the template). It writes these files on
+the Proxmox node:
+
+- `/etc/garm/garm-provider-proxmox.toml`
+- `/etc/garm/proxmox-token-secret`
+- `/etc/garm/pve-root-ca.pem`
+
+Record the node name (`hostname` or `pvesh get /nodes`), API URL, token ID,
+template name and VMID range for the Ansible variables below.
+
+### 2. Copy the new CA certificate to the repo
+
+From your local machine, replace the committed public CA certificate:
+
+```sh
+ssh root@NEW_PROXMOX_IP cat /etc/pve/pve-root-ca.pem \
+  > ansible/garm/pve-root-ca.pem
+```
+
+The private key never leaves the Proxmox node. This file is a public
+certificate, not a private key.
+
+### 3. Store the token secret in Keychain and GitHub
+
+```sh
+secret="$(ssh root@NEW_PROXMOX_IP cat /etc/garm/proxmox-token-secret)"
+security add-generic-password -U \
+  -s home-automation-cluster \
+  -a PROXMOX_GARM_TOKEN_SECRET \
+  -w "$secret" \
+  -D "application password" \
+  -j "GARM Proxmox API token secret (garm@pve!provider)"
+unset secret
+
+security find-generic-password \
+  -s home-automation-cluster \
+  -a PROXMOX_GARM_TOKEN_SECRET -w \
+  | gh secret set --env home PROXMOX_GARM_TOKEN_SECRET
+```
+
+Sync the keychain item to 1Password if you keep a copy there.
+
+### 4. Update the Ansible variables
+
+In `ansible/garm/main.yaml`, update:
+
+- `garm_proxmox_api_url` — new API URL
+- `garm_proxmox_nodes` — new node name
+- `garm_proxmox_token_id` — if `init` used another user or token name
+- `garm_proxmox_template` — if you built a different template
+- `garm_proxmox_vmid_min` and `garm_proxmox_vmid_max`
+- `garm_proxmox_pool`, `garm_proxmox_bridge`, `garm_proxmox_iso_storage`
+
+Update `garm_provider_proxmox_version` if you installed a newer provider
+release. The provider config template uses these variables, so do not hardcode
+the old host in `garm-provider-proxmox.toml.j2`.
+
+### 5. Deploy and verify
+
+Merge the change to `main` (the deploy workflow runs on push to `main`), or
+trigger it manually:
+
+```sh
+gh workflow run run-playbook.yml --ref main
+```
+
+Then check the GARM host:
+
+```sh
+garm-cli provider list
+garm-cli pool list
+journalctl -u garm -f
+```
+
+Verify the token still reaches Proxmox (expect JSON with `"version"`):
+
+```sh
+curl -fsS --cacert ansible/garm/pve-root-ca.pem \
+  -H "Authorization: PVEAPIToken=garm@pve!provider=$(security find-generic-password -s home-automation-cluster -a PROXMOX_GARM_TOKEN_SECRET -w)" \
+  https://NEW_PROXMOX_IP:8006/api2/json/version
+```
+
+Run a job with the `self-hosted,scoped` labels to confirm GARM creates and
+deletes a Proxmox VM.
+
+## Rotate the Proxmox API token
+
+The Proxmox API token secret is generated by Proxmox and cannot be chosen by
+hand. Rotating means creating a new token secret and updating every copy of it.
+
+1. On the Proxmox node, download the provider if needed and run `init` with
+   `--rotate-token`. Use the same flags as the first setup, plus
+   `--rotate-token`:
+
+   ```sh
+   ./garm-provider-proxmox init --yes --rotate-token \
+     --vmid-range 7000-7099 \
+     --image ubuntu-24.04 \
+     --disk-storage local-lvm \
+     --bridge vmbr0 \
+     --pool garm-runners \
+     --iso-storage garm-cloudinit \
+     --provider-api-url https://192.168.31.10:8006 \
+     --provider-executable /opt/garm/providers.d/garm-provider-proxmox
+   ```
+
+   This replaces `garm@pve!provider` and writes the new secret to
+   `/etc/garm/proxmox-token-secret` on the Proxmox node. The old secret stops
+   working immediately. The template is not rebuilt.
+
+2. On your local machine, update Keychain and the GitHub secret from the new
+   Proxmox secret file:
+
+   ```sh
+   secret="$(ssh root@192.168.31.10 cat /etc/garm/proxmox-token-secret)"
+   security add-generic-password -U \
+     -s home-automation-cluster \
+     -a PROXMOX_GARM_TOKEN_SECRET \
+     -w "$secret" \
+     -D "application password" \
+     -j "GARM Proxmox API token secret (garm@pve!provider)"
+   unset secret
+
+   security find-generic-password \
+     -s home-automation-cluster \
+     -a PROXMOX_GARM_TOKEN_SECRET -w \
+     | gh secret set --env home PROXMOX_GARM_TOKEN_SECRET
+   ```
+
+3. Deploy the new secret to the GARM host:
+
+   ```sh
+   gh workflow run run-playbook.yml --ref main
+   ```
+
+   Wait for the deploy workflow to finish. GARM runs the external provider
+   binary for each operation and reads `/etc/garm/proxmox-token-secret`, so no
+   GARM restart is needed for this file; the deploy workflow writes it.
+
+4. Verify with the `curl` command above and a test scoped job. If jobs fail
+   between steps 1 and 3 with a provider fault or 401, the host still has the
+   old secret; rerun the deploy.
+
+## Rotate the Proxmox CA certificate
+
+If the Proxmox cluster CA changes (for example, a new node or a reinstall):
+
+```sh
+ssh root@192.168.31.10 cat /etc/pve/pve-root-ca.pem \
+  > ansible/garm/pve-root-ca.pem
+```
+
+Open and merge a PR, then deploy. If you only changed the node certificate and
+not the CA, copy the updated `pve-root-ca.pem` the same way or switch the
+provider config to `tls_fingerprint` instead.
+
+## Other GARM secrets
+
+These live on the GARM host and are managed by `ansible/garm/main.yaml`:
+
+- `/etc/garm/jwt.secret` — GARM JWT signing key. Safe to rotate by deleting the
+  file and deploying; the playbook generates a new 32-character key and
+  restarts GARM. Existing GARM API sessions/CLI tokens become invalid.
+- `/etc/garm/db.secret` — database passphrase. Do **not** delete or change it
+  in place: GARM cannot read the existing SQLite database with a new
+  passphrase. To rotate it, recreate the GARM database and rerun the bootstrap.
+- `GH_PERSONAL_ACCESS_TOKEN` (GitHub secret) — PAT GARM uses to manage runners
+  and webhooks. Update the GitHub secret, then update the `github-pat`
+  credentials in GARM (web UI or `garm-cli`) before the old PAT is revoked.
+
+Never commit the Proxmox token secret or any private key. Only the public
+`pve-root-ca.pem` belongs in this repo.

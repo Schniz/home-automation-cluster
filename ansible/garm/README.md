@@ -42,6 +42,7 @@ adds that repository.
 | `ansible/garm/runner-extra-specs.json` | Pool extra specs: Docker + build tools, `runner` in the `docker` group |
 | `ansible/garm/runner-proxmox-extra-specs.json` | Proxmox pool extra specs: no upgrades, `runner` in the `docker` group |
 | `ansible/garm/bootstrap.sh` | One-time `garm-cli` bootstrap: admin, PAT, one scoped pool per repo |
+| `ansible/garm/PROXMOX.md` | Runbook for recreating the Proxmox host and rotating the API token |
 | `tofu/workspaces/machine1/main.tf` | `garm-vm` Incus profile used as the pool flavor |
 
 ## Setup
@@ -113,6 +114,9 @@ The first job pays for the image pull, boot and runner install. Set
 `MIN_IDLE_RUNNERS=1` if that latency hurts.
 
 ## Proxmox provider
+
+See [`PROXMOX.md`](PROXMOX.md) for the full runbook: recreating the setup on a
+new Proxmox host and rotating the API token secret.
 
 GARM also has a `proxmox` provider that runs alongside Incus. It controls the
 Proxmox host at `https://192.168.31.10:8006` (node `kamrui`):
