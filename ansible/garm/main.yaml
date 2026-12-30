@@ -1,10 +1,12 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/ansible/ansible-lint/main/src/ansiblelint/schemas/ansible.json#/$defs/playbook
 ---
-# Installs GARM (GitHub Actions Runner Manager) with the Incus provider.
+# Installs GARM (GitHub Actions Runner Manager) with the Incus provider, and
+# the Proxmox provider when PROXMOX_GARM_TOKEN_SECRET is set.
 #
-# GARM creates a fresh Incus VM for every queued job, registers an ephemeral
-# runner inside it, and deletes the VM when the job ends. The host runner keeps
-# running the deploy and tofu jobs because those configure the host itself.
+# GARM creates a fresh Incus or Proxmox VM for every queued job, registers an
+# ephemeral runner inside it, and deletes the VM when the job ends. The host
+# runner keeps running the deploy and tofu jobs because those configure the
+# host itself.
 #
 # ansible/main.yaml imports this playbook, so a normal deploy installs it. To
 # apply it by hand on the host:
@@ -16,10 +18,22 @@
   vars:
     garm_version: "v0.2.2"
     garm_provider_incus_version: "v0.1.6"
+    garm_provider_proxmox_version: "2026.12.4"
     garm_api_port: 9999
     garm_scoped_repos:
       - Schniz/orbit
     garm_arch: "{{ 'arm64' if ansible_architecture == 'aarch64' else 'amd64' }}"
+    garm_proxmox_token: "{{ lookup('env', 'PROXMOX_GARM_TOKEN_SECRET') | trim }}"
+    garm_proxmox_api_url: "https://192.168.31.10:8006"
+    garm_proxmox_token_id: "garm@pve!provider"
+    garm_proxmox_nodes:
+      - kamrui
+    garm_proxmox_template: "garm-ubuntu-2404"
+    garm_proxmox_vmid_min: 7000
+    garm_proxmox_vmid_max: 7099
+    garm_proxmox_pool: "garm-runners"
+    garm_proxmox_bridge: "vmbr0"
+    garm_proxmox_iso_storage: "garm-cloudinit"
     garm_artifacts:
       - file: "garm-linux-{{ garm_arch }}.tgz"
         version: "{{ garm_version }}"
@@ -85,6 +99,25 @@
       loop_control:
         label: "{{ item.file }}"
 
+    - name: Download the Proxmox provider
+      become: true
+      get_url:
+        url: "https://github.com/Impre-visible/garm-provider-proxmox/releases/download/{{ garm_provider_proxmox_version }}/garm-provider-proxmox_linux_{{ garm_arch }}.tar.gz"
+        dest: "/tmp/{{ garm_provider_proxmox_version }}-garm-provider-proxmox_linux_{{ garm_arch }}.tar.gz"
+        mode: "0644"
+      when: garm_proxmox_token | length > 0
+
+    - name: Install the Proxmox provider
+      become: true
+      unarchive:
+        src: "/tmp/{{ garm_provider_proxmox_version }}-garm-provider-proxmox_linux_{{ garm_arch }}.tar.gz"
+        dest: /opt/garm/providers.d
+        remote_src: true
+        extra_opts:
+          - garm-provider-proxmox
+        mode: "0755"
+      when: garm_proxmox_token | length > 0
+
     # GARM requires the database passphrase to be exactly 32 characters
     # (AES-256 key). Generate 16 random bytes as hex, which is 32 characters.
     # Regenerate when a secret file is missing or has the wrong length.
@@ -149,6 +182,39 @@
       notify:
         - restart garm
 
+    - name: Write the Proxmox token secret
+      become: true
+      copy:
+        dest: /etc/garm/proxmox-token-secret
+        content: "{{ garm_proxmox_token }}"
+        owner: garm
+        group: garm
+        mode: "0600"
+      no_log: true
+      when: garm_proxmox_token | length > 0
+
+    - name: Install the Proxmox CA certificate
+      become: true
+      copy:
+        src: pve-root-ca.pem
+        dest: /etc/garm/pve-root-ca.pem
+        owner: garm
+        group: garm
+        mode: "0644"
+      when: garm_proxmox_token | length > 0
+
+    - name: Configure the Proxmox provider
+      become: true
+      template:
+        src: garm-provider-proxmox.toml.j2
+        dest: /etc/garm/garm-provider-proxmox.toml
+        owner: garm
+        group: garm
+        mode: "0640"
+      notify:
+        - restart garm
+      when: garm_proxmox_token | length > 0
+
     - name: Describe the runner VM to the Incus provider
       become: true
       copy:
@@ -157,6 +223,16 @@
         owner: garm
         group: garm
         mode: "0644"
+
+    - name: Describe the runner VM to the Proxmox provider
+      become: true
+      copy:
+        src: runner-proxmox-extra-specs.json
+        dest: /etc/garm/runner-proxmox-extra-specs.json
+        owner: garm
+        group: garm
+        mode: "0644"
+      when: garm_proxmox_token | length > 0
 
     - name: Install the GARM systemd unit
       become: true
@@ -217,6 +293,7 @@
         GH_PAT: "{{ lookup('env', 'PERSONAL_ACCESS_TOKEN') }}"
         GARM_ADMIN_PASSWORD_FILE: /etc/garm/admin.password
         SCOPED_REPOS: "{{ garm_scoped_repos | join(',') }}"
+        PROXMOX_ENABLED: "{{ 'true' if garm_proxmox_token | length > 0 else 'false' }}"
 
     - name: Report a failed GARM bootstrap
       debug:

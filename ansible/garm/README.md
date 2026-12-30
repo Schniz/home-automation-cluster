@@ -37,7 +37,10 @@ adds that repository.
 | `ansible/garm/main.yaml` | Installs GARM, `garm-cli` and `garm-provider-incus`, writes configs and the systemd unit |
 | `ansible/garm/config.toml.j2` | GARM config (API on `:9999`, sqlite, Incus provider) |
 | `ansible/garm/garm-provider-incus.toml.j2` | Provider config (unix socket, VM instances) |
+| `ansible/garm/garm-provider-proxmox.toml.j2` | Proxmox provider config (API URL, VMID range, template, flavors) |
+| `ansible/garm/pve-root-ca.pem` | CA certificate of the Proxmox `kamrui` node |
 | `ansible/garm/runner-extra-specs.json` | Pool extra specs: Docker + build tools, `runner` in the `docker` group |
+| `ansible/garm/runner-proxmox-extra-specs.json` | Proxmox pool extra specs: no upgrades, `runner` in the `docker` group |
 | `ansible/garm/bootstrap.sh` | One-time `garm-cli` bootstrap: admin, PAT, one scoped pool per repo |
 | `tofu/workspaces/machine1/main.tf` | `garm-vm` Incus profile used as the pool flavor |
 
@@ -108,6 +111,36 @@ bootstrap run.
 
 The first job pays for the image pull, boot and runner install. Set
 `MIN_IDLE_RUNNERS=1` if that latency hurts.
+
+## Proxmox provider
+
+GARM also has a `proxmox` provider that runs alongside Incus. It controls the
+Proxmox host at `https://192.168.31.10:8006` (node `kamrui`):
+
+- template `garm-ubuntu-2404` on `local-lvm`;
+- VMIDs `7000-7099`, resource pool `garm-runners`, cloud-init storage
+  `garm-cloudinit`, bridge `vmbr0`;
+- API token `garm@pve!provider`.
+
+Prepare Proxmox with the provider's own `init`:
+
+```sh
+garm-provider-proxmox init --yes --vmid-range 7000-7099 --image ubuntu-24.04 \
+  --disk-storage local-lvm --bridge vmbr0 --pool garm-runners \
+  --iso-storage garm-cloudinit --provider-api-url https://192.168.31.10:8006 \
+  --provider-executable /opt/garm/providers.d/garm-provider-proxmox
+```
+
+Put the token secret from `/etc/garm/proxmox-token-secret` on the Proxmox node
+into the `PROXMOX_GARM_TOKEN_SECRET` secret of the `home` environment. The
+deploy playbook installs the provider, writes `/etc/garm/proxmox-token-secret`
+and adds the provider to GARM. When the secret is empty, the Proxmox provider
+is skipped and Incus keeps working alone.
+
+`bootstrap.sh` adds one Proxmox pool per scoped repository with the same
+`self-hosted,scoped` labels as Incus and the `medium` flavor (4 vCPU, 8 GiB,
+40 GiB). Change `PROXMOX_ENABLED=false`, `PROXMOX_FLAVOR`, `PROXMOX_LABELS` or
+`PROXMOX_ARCH` to tune it. Size the Proxmox pools with `garm-cli pool update`.
 
 ## Elevated runner
 
