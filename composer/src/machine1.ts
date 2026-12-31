@@ -712,6 +712,7 @@ export default function machine1(): ComposeSpecification {
           "TZ=Asia/Jerusalem",
           "ORBIT_WEB_ORIGIN=https://orbit.home.hagever.com",
           "ORBIT_RP_ID=orbit.home.hagever.com",
+          "ORBIT_IOS_APP_ID=428NNXD4AF.com.schniz.orbit",
         ],
         // All state: orbit.automerge, auth.sqlite, secrets. The image fixes the owner.
         volumes: [`${helpers.config}:/config`],
