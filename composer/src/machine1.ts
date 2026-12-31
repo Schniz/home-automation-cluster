@@ -784,6 +784,10 @@ export default function machine1(): ComposeSpecification {
     ...caddy.subdomainDefinition("t3", {
       reverse_proxy: `http://${machines.main}:${t3Server.port}`,
     }),
+    ...caddy.subdomainDefinition("krembo", {
+      reverse_proxy: `http://${machines.main}:16661`,
+      redir: "/ /-/krembo/dashboard",
+    }),
   };
 
   return {
