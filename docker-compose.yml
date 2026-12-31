@@ -134,6 +134,12 @@ services:
       caddy_33: http://t3
       caddy_33.redir: https://t3.home.hagever.com{uri}
       caddy_0.33_handle.reverse_proxy: http://192.168.31.38:3773
+      caddy_0.34_@krembo: host krembo.home.hagever.com
+      caddy_0.34_handle: '@krembo'
+      caddy_34: http://krembo
+      caddy_34.redir: https://krembo.home.hagever.com{uri}
+      caddy_0.34_handle.reverse_proxy: http://192.168.31.38:16661
+      caddy_0.34_handle.redir: / /-/krembo/dashboard
   gluetun:
     restart: unless-stopped
     image: qmcgaw/gluetun
