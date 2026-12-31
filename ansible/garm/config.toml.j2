@@ -30,5 +30,6 @@ description = "Proxmox VE on {{ garm_proxmox_api_url }} (one ephemeral VM per jo
 [provider.external]
 provider_executable = "/opt/garm/providers.d/garm-provider-proxmox"
 config_file = "/etc/garm/garm-provider-proxmox.toml"
-interface_version = "v0.1.1"
+# v0.1.1 sends an empty pool ID when GARM v0.2.2 deletes a scale set runner.
+interface_version = "v0.1.0"
 {% endif %}
