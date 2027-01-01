@@ -16,3 +16,5 @@ tandoor/environment
 telegram-bot-api/environment
 gluetun/environment
 browserless/environment
+tang/keys/sig.jwk
+tang/keys/exc.jwk

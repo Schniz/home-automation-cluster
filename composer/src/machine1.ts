@@ -33,6 +33,12 @@ const t3Server = {
   port: 3773,
 };
 
+/** Clevis clients bind to this port. A change here breaks existing bindings. */
+const tang = {
+  port: 7500,
+  allowedRange: "192.168.31.0/24",
+};
+
 type ServiceHelpers = {
   config: string;
 };
@@ -770,6 +776,34 @@ export default function machine1(): ComposeSpecification {
           "SETPCAP",
         ],
         security_opt: ["no-new-privileges:true"],
+      })),
+
+      // Unlocks LUKS disks on the LAN (Clevis). See tang/README.md
+      tang: service("tang", () => ({
+        build: "./tang",
+        image: "home-automation-cluster-tang",
+        pull_policy: "build",
+        container_name: "tang",
+        // Host network, so socat sees the real source address. `range` rejects
+        // everything outside the LAN, which includes tailnet and docker clients.
+        network_mode: "host",
+        command: [
+          "socat",
+          "-T30",
+          `TCP4-LISTEN:${tang.port},bind=${machines.main},range=${tang.allowedRange},reuseaddr,fork,max-children=32`,
+          "EXEC:/usr/libexec/tangd /keys",
+        ],
+        user: "1000:1000",
+        read_only: true,
+        cap_drop: ["ALL"],
+        security_opt: ["no-new-privileges:true"],
+        // Revealed by git-secret before `docker compose up`
+        volumes: ["./tang/keys:/keys:ro"],
+        healthcheck: {
+          test: `curl -fsS -o /dev/null http://${machines.main}:${tang.port}/adv`,
+        },
+        // The image is built locally, there is nothing to pull
+        labels: { "com.centurylinklabs.watchtower.enable": "false" },
       })),
   };
 
