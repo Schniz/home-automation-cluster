@@ -867,4 +867,29 @@ services:
       - SETPCAP
     security_opt:
       - no-new-privileges:true
+  tang:
+    restart: unless-stopped
+    build: ./tang
+    image: home-automation-cluster-tang
+    pull_policy: build
+    container_name: tang
+    network_mode: host
+    command:
+      - socat
+      - '-T30'
+      - >-
+        TCP4-LISTEN:7500,bind=192.168.31.38,range=192.168.31.0/24,reuseaddr,fork,max-children=32
+      - EXEC:/usr/libexec/tangd /keys
+    user: '1000:1000'
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./tang/keys:/keys:ro
+    healthcheck:
+      test: curl -fsS -o /dev/null http://192.168.31.38:7500/adv
+    labels:
+      com.centurylinklabs.watchtower.enable: 'false'
 
